@@ -12,15 +12,15 @@
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.49.1",
-		"@woocommerce/dependency-extraction-webpack-plugin": "^2.2.0",
+		"@woocommerce/dependency-extraction-webpack-plugin": "^5.1.0",
 		"@wordpress/scripts": "^30.0.0"
 	},
-  "dependencies": {
-    "@tanstack/react-query": "^5.62.0",
-    "@wordpress/api-fetch": "^7.43.0",
-    "@wordpress/data": "^10.43.0",
-    "@wordpress/element": "^6.43.0",
-    "@wordpress/i18n": "^6.16.0",
-    "luxon": "^3.5.0"
-  }
+	"dependencies": {
+		"@tanstack/react-query": "^5.62.0",
+		"@wordpress/api-fetch": "^7.43.0",
+		"@wordpress/data": "^10.43.0",
+		"@wordpress/element": "^6.43.0",
+		"@wordpress/i18n": "^6.16.0",
+		"luxon": "^3.5.0"
+	}
 }

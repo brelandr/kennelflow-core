@@ -1151,7 +1151,7 @@ export function BookingModal( { open, onClose, onSaved, onError, weekRange, defa
 						</p>
 						{ 'boarding' === bookingKind && (
 							<p>
-								<label htmlFor="kf-bm-resource">{ __( 'Kennel', 'kennelflow-core' ) }</label>
+								<label htmlFor="kf-bm-resource">{ __( 'Kennel / Room', 'kennelflow-core' ) }</label>
 								<select
 									id="kf-bm-resource"
 									className="widefat"
@@ -1168,7 +1168,7 @@ export function BookingModal( { open, onClose, onSaved, onError, weekRange, defa
 									) ) }
 								</select>
 								<span className="description">
-									{ __( 'Kennels at this location.', 'kennelflow-core' ) }
+									{ __( 'Kennels / rooms at this location.', 'kennelflow-core' ) }
 								</span>
 							</p>
 						) }

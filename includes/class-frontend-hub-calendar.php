@@ -17,6 +17,13 @@ class FrontendHubCalendar {
 	const SCRIPT_HANDLE = 'kf-calendar-frontend';
 
 	/**
+	 * Set when a calendar shell is rendered so wp_footer can enqueue assets if needed.
+	 *
+	 * @var bool
+	 */
+	protected static $shell_rendered = false;
+
+	/**
 	 * Hooks.
 	 *
 	 * @return void
@@ -24,6 +31,7 @@ class FrontendHubCalendar {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register_shortcode' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'maybe_enqueue_for_shortcode_page' ), 20 );
+		add_action( 'wp_footer', array( __CLASS__, 'maybe_enqueue_footer_assets' ), 1 );
 	}
 
 	/**
@@ -72,6 +80,19 @@ class FrontendHubCalendar {
 	}
 
 	/**
+	 * Failsafe: shortcode may render after wp_enqueue_scripts; ensure bundle loads before </body>.
+	 *
+	 * @return void
+	 */
+	public static function maybe_enqueue_footer_assets() {
+		if ( ! self::$shell_rendered || ! ltkf_user_can_view_hub_calendar() ) {
+			return;
+		}
+
+		self::enqueue_assets();
+	}
+
+	/**
 	 * Whether page content includes a Hub calendar shortcode (including spoke aliases).
 	 *
 	 * @param \WP_Post $post Post object.
@@ -88,6 +109,10 @@ class FrontendHubCalendar {
 		);
 		if ( ! is_array( $shortcode_tags ) ) {
 			$shortcode_tags = array( 'ltkf_hub_calendar' );
+		}
+
+		if ( function_exists( 'ltkf_post_content_has_shortcode' ) ) {
+			return ltkf_post_content_has_shortcode( $post->post_content, $shortcode_tags );
 		}
 
 		foreach ( $shortcode_tags as $tag ) {
@@ -161,6 +186,7 @@ class FrontendHubCalendar {
 			) . '</p>';
 		}
 
+		self::$shell_rendered = true;
 		self::enqueue_assets();
 
 		list( $start_date, $end_date ) = AdminCalendar::get_shell_week_range_utc();

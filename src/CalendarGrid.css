@@ -38,6 +38,15 @@
 	font-size: 13px;
 }
 
+.kf-cal-debug-panel__toggle-wrap {
+	margin: 12px 0 0;
+}
+
+.kf-cal-debug-panel__toggle {
+	font-size: 12px;
+	color: #646970;
+}
+
 .kf-cal-debug-panel__title {
 	margin: 0 0 8px;
 }
@@ -58,6 +67,9 @@
 
 .kf-cal-debug-panel__actions {
 	margin: 0 0 10px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 }
 
 .kf-cal-error {
@@ -783,6 +795,17 @@ body.kf-cal-modal-open {
 	margin: 0;
 	font-size: 12px;
 	color: #646970;
+}
+
+.kf-cal-popover__edit-hint {
+	margin: 0 0 10px;
+	padding: 8px 10px;
+	font-size: 13px;
+	line-height: 1.45;
+	color: #1d2327;
+	background: #f0f6fc;
+	border-left: 4px solid #72aee6;
+	border-radius: 0 2px 2px 0;
 }
 
 /* Drag PATCH failure: fixed notice (toast-like) above admin chrome */

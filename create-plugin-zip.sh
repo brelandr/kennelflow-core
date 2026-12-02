@@ -44,6 +44,7 @@ rsync -a "$ROOT/" "$DESTDIR/" \
 	--exclude='/extras/' \
 	--exclude='/tools/' \
 	--exclude='/src/' \
+	--exclude='/includes/licensing/class-kennelflow-pro-updater.php' \
 	--exclude='/phpunit.xml' \
 	--exclude='/phpunit.xml.dist' \
 	--exclude='/phpcs.xml' \

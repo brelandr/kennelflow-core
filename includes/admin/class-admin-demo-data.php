@@ -229,7 +229,7 @@ class AdminDemoData {
 		 */
 		do_action( 'ltkf_demo_data_start_generator', $scale );
 
-		if ( ! class_exists( 'DemoDataSeeder' ) ) {
+		if ( ! class_exists( DemoDataSeeder::class ) ) {
 			wp_send_json_error(
 				array( 'message' => __( 'Demo data seeder is not available.', 'kennelflow-core' ) ),
 				500
@@ -284,7 +284,7 @@ class AdminDemoData {
 		 */
 		do_action( 'ltkf_demo_data_wipe_requested' );
 
-		if ( ! class_exists( 'DemoDataSeeder' ) ) {
+		if ( ! class_exists( DemoDataSeeder::class ) ) {
 			wp_send_json_error(
 				array( 'message' => __( 'Demo data seeder is not available.', 'kennelflow-core' ) ),
 				500

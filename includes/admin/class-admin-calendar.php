@@ -135,22 +135,26 @@ class AdminCalendar {
 	}
 
 	/**
-	 * Current UTC week (Mon–Sun) as Y-m-d for the React shell.
+	 * Current site-timezone week (Mon–Sun) as Y-m-d for the React shell.
+	 *
+	 * Day boundaries follow Settings → General timezone so evening local
+	 * bookings land on the correct local day column (storage remains UTC).
 	 *
 	 * @return array{0:string,1:string} start_date, end_date
 	 */
 	protected static function current_week_range_utc() {
-		$utc = new \DateTimeImmutable( 'now', new \DateTimeZone( 'UTC' ) );
+		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+		$now = new \DateTimeImmutable( 'now', $tz );
 
-		$day_of_week = (int) $utc->format( 'N' );
-		$week_start  = $utc->modify( '-' . ( $day_of_week - 1 ) . ' days' )->setTime( 0, 0, 0 );
+		$day_of_week = (int) $now->format( 'N' );
+		$week_start  = $now->modify( '-' . ( $day_of_week - 1 ) . ' days' )->setTime( 0, 0, 0 );
 		$week_end    = $week_start->modify( '+6 days' );
 
 		return array( $week_start->format( 'Y-m-d' ), $week_end->format( 'Y-m-d' ) );
 	}
 
 	/**
-	 * UTC week range for the front-end `[ltkf_hub_calendar]` shortcode shell.
+	 * Site-local week range for the front-end `[ltkf_hub_calendar]` shortcode shell.
 	 *
 	 * @return array{0:string,1:string} start_date, end_date
 	 */
@@ -202,12 +206,14 @@ class AdminCalendar {
 				echo '</ul></div>';
 			}
 
-			echo ltkf_get_hub_calendar_shell_markup(
-				array(
-					'id'         => 'kf-admin-calendar-root',
-					'class'      => 'kf-admin-calendar-root',
-					'start_date' => $start_date,
-					'end_date'   => $end_date,
+			echo wp_kses_post(
+				ltkf_get_hub_calendar_shell_markup(
+					array(
+						'id'         => 'kf-admin-calendar-root',
+						'class'      => 'kf-admin-calendar-root',
+						'start_date' => $start_date,
+						'end_date'   => $end_date,
+					)
 				)
 			);
 			?>

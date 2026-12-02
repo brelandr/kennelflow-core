@@ -36,6 +36,55 @@ const queryClient = new QueryClient(
 /** @type {WeakSet<HTMLElement>} */
 const mountedRoots = new WeakSet();
 
+const CALENDAR_ROOT_IDS = [
+	'kf-admin-calendar-root',
+	'groompress-admin-calendar-root',
+];
+
+const STALE_SHELL_MS = 2500;
+
+/**
+ * @return {string}
+ */
+function getScriptsDidNotLoadMessage() {
+	if ( settings.strings && settings.strings.scripts_did_not_load ) {
+		return String( settings.strings.scripts_did_not_load );
+	}
+	return 'Calendar scripts did not load. Reload the page or check the browser console for JavaScript errors.';
+}
+
+/**
+ * @param {HTMLElement} mountEl Root container.
+ * @return {void}
+ */
+function showStaleShellError( mountEl ) {
+	const msg = getScriptsDidNotLoadMessage();
+	mountEl.innerHTML =
+		'<p class="kf-cal-error notice notice-error"><strong>' + msg + '</strong></p>';
+}
+
+/**
+ * If the PHP loading shell is still visible, the bundle did not mount.
+ *
+ * @return {void}
+ */
+function checkStaleCalendarShells() {
+	CALENDAR_ROOT_IDS.forEach( ( id ) => {
+		const el = document.getElementById( id );
+		if ( ! el || ! el.querySelector( '.kf-cal-shell-loading' ) ) {
+			return;
+		}
+		showStaleShellError( el );
+	} );
+}
+
+/**
+ * @return {void}
+ */
+function scheduleStaleShellCheck() {
+	window.setTimeout( checkStaleCalendarShells, STALE_SHELL_MS );
+}
+
 /**
  * @param {HTMLElement|null} mountEl Root container.
  * @return {void}
@@ -46,6 +95,11 @@ function mountCalendarGrid( mountEl ) {
 	}
 
 	mountedRoots.add( mountEl );
+
+	const loadingShell = mountEl.querySelector( '.kf-cal-shell-loading' );
+	if ( loadingShell ) {
+		loadingShell.remove();
+	}
 
 	const start       = mountEl.dataset.startDate || '';
 	const end         = mountEl.dataset.endDate || '';
@@ -99,6 +153,7 @@ if ( typeof window !== 'undefined' ) {
 
 function bootHubCalendars() {
 	mountAllHubCalendars();
+	scheduleStaleShellCheck();
 }
 
 if ( 'loading' === document.readyState ) {

@@ -466,9 +466,14 @@ class AdminCalendarApi {
 	public static function get_calendar( $request ) {
 		$table = ltkf_bookings_table_name();
 		if ( ! is_string( $table ) || ! preg_match( '/^[a-zA-Z0-9_]+$/', $table ) || ! ltkf_table_exists( $table ) ) {
+			if ( class_exists( '\Landtech\KennelFlow\Core\CoreDb' ) ) {
+				\Landtech\KennelFlow\Core\CoreDb::install();
+			}
+		}
+		if ( ! is_string( $table ) || ! preg_match( '/^[a-zA-Z0-9_]+$/', $table ) || ! ltkf_table_exists( $table ) ) {
 			return new \WP_Error(
 				'ltkf_no_bookings_table',
-				__( 'Bookings table is not available.', 'kennelflow-core' ),
+				__( 'Bookings table is not available. Deactivate and reactivate KennelFlow Core, or update to the latest version.', 'kennelflow-core' ),
 				array( 'status' => 503 )
 			);
 		}
@@ -497,9 +502,13 @@ class AdminCalendarApi {
 			$max_days = 120;
 		}
 
+		$site_tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
 		try {
-			$start_d = new \DateTimeImmutable( $start_date . ' 00:00:00', new \DateTimeZone( 'UTC' ) );
-			$end_d   = new \DateTimeImmutable( $end_date . ' 00:00:00', new \DateTimeZone( 'UTC' ) );
+			// Interpret Y-m-d as site-local calendar days, then convert window to UTC for queries.
+			$start_local = new \DateTimeImmutable( $start_date . ' 00:00:00', $site_tz );
+			$end_local   = new \DateTimeImmutable( $end_date . ' 00:00:00', $site_tz );
+			$start_d     = $start_local->setTimezone( new \DateTimeZone( 'UTC' ) );
+			$end_d       = $end_local->setTimezone( new \DateTimeZone( 'UTC' ) );
 		} catch ( \Exception $e ) {
 			unset( $e );
 			return new \WP_Error(
@@ -509,7 +518,7 @@ class AdminCalendarApi {
 			);
 		}
 
-		$diff_days = (int) $start_d->diff( $end_d )->format( '%a' );
+		$diff_days = (int) $start_local->diff( $end_local )->format( '%a' );
 		if ( $diff_days > $max_days ) {
 			return new \WP_Error(
 				'ltkf_range_too_large',
@@ -523,7 +532,7 @@ class AdminCalendarApi {
 		}
 
 		$window_start = $start_d->format( 'Y-m-d H:i:s' );
-		$window_end   = $end_d->modify( '+1 day' )->format( 'Y-m-d H:i:s' );
+		$window_end   = $end_local->modify( '+1 day' )->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
 
 		$booking_kind_filter = sanitize_key( (string) $request->get_param( 'booking_kind' ) );
 

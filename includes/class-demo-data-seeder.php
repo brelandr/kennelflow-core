@@ -391,7 +391,7 @@ class DemoDataSeeder {
 		}
 
 		$roster          = self::build_demo_location_roster( $location_ids );
-		$meta_key_roster = class_exists( 'AdminClinicianProfiles' ) ? AdminClinicianProfiles::META_LOCATION_ROSTER : '_kf_location_roster';
+		$meta_key_roster = class_exists( AdminClinicianProfiles::class ) ? AdminClinicianProfiles::META_LOCATION_ROSTER : '_kf_location_roster';
 
 		$uniq = wp_generate_password( 4, false, false );
 
@@ -596,7 +596,7 @@ class DemoDataSeeder {
 			return;
 		}
 
-		if ( class_exists( 'ComplianceRetention' ) ) {
+		if ( class_exists( ComplianceRetention::class ) ) {
 			ComplianceRetention::maybe_upgrade_medical_records_schema();
 		}
 
@@ -648,7 +648,7 @@ class DemoDataSeeder {
 		$formats = array( '%d', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d' );
 
 		if ( ltkf_db_column_exists( $table, 'status' ) ) {
-			$data['status'] = class_exists( 'ComplianceRetention' ) ? ComplianceRetention::RECORD_STATUS_ACTIVE : 'active';
+			$data['status'] = class_exists( ComplianceRetention::class ) ? ComplianceRetention::RECORD_STATUS_ACTIVE : 'active';
 			$formats[]      = '%s';
 		}
 
@@ -677,7 +677,7 @@ class DemoDataSeeder {
 			return;
 		}
 
-		if ( class_exists( 'ComplianceRetention' ) ) {
+		if ( class_exists( ComplianceRetention::class ) ) {
 			ComplianceRetention::maybe_upgrade_medical_records_schema();
 		}
 
@@ -814,7 +814,7 @@ class DemoDataSeeder {
 		$formats = array( '%d', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d' );
 
 		if ( function_exists( 'ltkf_db_column_exists' ) && ltkf_db_column_exists( $table, 'status' ) ) {
-			$data['status'] = class_exists( 'ComplianceRetention' ) ? ComplianceRetention::RECORD_STATUS_ACTIVE : 'active';
+			$data['status'] = class_exists( ComplianceRetention::class ) ? ComplianceRetention::RECORD_STATUS_ACTIVE : 'active';
 			$formats[]      = '%s';
 		}
 
@@ -973,7 +973,7 @@ class DemoDataSeeder {
 			return 0;
 		}
 
-		$meta_key = class_exists( 'AdminClinicianProfiles' )
+		$meta_key = class_exists( AdminClinicianProfiles::class )
 			? AdminClinicianProfiles::META_LOCATION_ROSTER
 			: '_kf_location_roster';
 		$roster   = get_user_meta( $user_id, $meta_key, true );
@@ -1085,17 +1085,17 @@ class DemoDataSeeder {
 			return 0;
 		}
 
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_PET_ID, $pet_id );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_KENNEL_ID, $resource_user_id );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_LOCATION_ID, $location_id );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_START_GMT, $start_gmt );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_END_GMT, $end_gmt );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_STATUS, 'completed' );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_KIND, $kind );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_PET_ID, $pet_id );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_KENNEL_ID, $resource_user_id );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_LOCATION_ID, $location_id );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_START_GMT, $start_gmt );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_END_GMT, $end_gmt );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_STATUS, 'completed' );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_KIND, $kind );
 		update_post_meta( $post_id, self::META_DEMO, 1 );
 
 		if ( class_exists( 'KennelFlow_Boarding_Booking_Index' ) ) {
-			KennelFlow_Boarding_Booking_Index::sync_from_post( (int) $post_id );
+			\KennelFlow_Boarding_Booking_Index::sync_from_post( (int) $post_id );
 		}
 
 		return (int) $post_id;
@@ -1109,11 +1109,11 @@ class DemoDataSeeder {
 	 * @return void
 	 */
 	protected static function maybe_insert_demo_grooming_commission( $booking_post_id, $groomer_id ) {
-		if ( ! class_exists( 'GroomPress_Install' ) || ! GroomPress_Install::commissions_table_exists() ) {
+		if ( ! class_exists( 'GroomPress_Install' ) || ! \GroomPress_Install::commissions_table_exists() ) {
 			return;
 		}
 
-		GroomPress_Install::ensure_commissions_meta_json_column();
+		\GroomPress_Install::ensure_commissions_meta_json_column();
 
 		$booking_post_id = absint( $booking_post_id );
 		$groomer_id      = absint( $groomer_id );
@@ -1125,7 +1125,7 @@ class DemoDataSeeder {
 			return;
 		}
 
-		$row = KennelFlow_Boarding_Booking_Index::get_index_row_for_post( $booking_post_id );
+		$row = \KennelFlow_Boarding_Booking_Index::get_index_row_for_post( $booking_post_id );
 		if ( ! is_object( $row ) || empty( $row->id ) ) {
 			return;
 		}
@@ -1135,7 +1135,7 @@ class DemoDataSeeder {
 			return;
 		}
 
-		$table = GroomPress_Install::commissions_table_name();
+		$table = \GroomPress_Install::commissions_table_name();
 		if ( ! function_exists( 'ltkf_db_column_exists' ) || ! ltkf_db_column_exists( $table, 'meta_json' ) ) {
 			return;
 		}
@@ -1210,9 +1210,9 @@ class DemoDataSeeder {
 			if ( $kid < 1 ) {
 				continue;
 			}
-			$rtype = (string) get_post_meta( $kid, KennelFlow_Boarding_Post_Meta::KENNEL_RESOURCE_TYPE, true );
+			$rtype = (string) get_post_meta( $kid, \KennelFlow_Boarding_Post_Meta::KENNEL_RESOURCE_TYPE, true );
 			if ( '' === $rtype || 'boarding' === $rtype ) {
-				$loc = absint( get_post_meta( $kid, KennelFlow_Boarding_Post_Meta::KENNEL_LOCATION_ID, true ) );
+				$loc = absint( get_post_meta( $kid, \KennelFlow_Boarding_Post_Meta::KENNEL_LOCATION_ID, true ) );
 				if ( $loc > 0 ) {
 					$ids[] = $kid;
 				}
@@ -1263,7 +1263,7 @@ class DemoDataSeeder {
 	}
 
 	/**
-	 * Insert kennelpress_booking post and meta; KennelFlow_Boarding_Booking_Index syncs kf_bookings.
+	 * Insert kennelpress_booking post and meta; \KennelFlow_Boarding_Booking_Index syncs kf_bookings.
 	 *
 	 * @param int    $pet_id    Pet ID.
 	 * @param int    $kennel_id Kennel ID.
@@ -1298,16 +1298,16 @@ class DemoDataSeeder {
 
 		$status = $is_past ? 'completed' : 'confirmed';
 
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_PET_ID, $pet_id );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_KENNEL_ID, $kennel_id );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_START_GMT, $start_gmt );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_END_GMT, $end_gmt );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_STATUS, $status );
-		update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_KIND, 'boarding' );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_PET_ID, $pet_id );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_KENNEL_ID, $kennel_id );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_START_GMT, $start_gmt );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_END_GMT, $end_gmt );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_STATUS, $status );
+		update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_KIND, 'boarding' );
 
-		$loc = absint( get_post_meta( $kennel_id, KennelFlow_Boarding_Post_Meta::KENNEL_LOCATION_ID, true ) );
+		$loc = absint( get_post_meta( $kennel_id, \KennelFlow_Boarding_Post_Meta::KENNEL_LOCATION_ID, true ) );
 		if ( $loc > 0 ) {
-			update_post_meta( $post_id, KennelFlow_Boarding_Post_Meta::BOOKING_LOCATION_ID, $loc );
+			update_post_meta( $post_id, \KennelFlow_Boarding_Post_Meta::BOOKING_LOCATION_ID, $loc );
 		}
 
 		update_post_meta( $post_id, self::META_DEMO, 1 );

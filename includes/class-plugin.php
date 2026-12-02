@@ -40,6 +40,7 @@ class Plugin {
 			AdminSystemHealth::init();
 			AdminDocumentation::init();
 			AdminDemoData::init();
+			AdminDemoBookingNotice::init();
 			AdminRevenue::init();
 			AdminWoocommerceNotice::init();
 			AdminWebhooks::init();

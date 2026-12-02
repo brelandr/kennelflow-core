@@ -4,6 +4,58 @@
  * @package KennelFlow
  */
 
+/** localStorage key for admin opt-in to the in-page debug panel. */
+export const CALENDAR_DEBUG_PANEL_STORAGE_KEY = 'ltkf_hub_calendar_debug_panel';
+
+/**
+ * @return {boolean}
+ */
+export function getCalendarDebugPanelPreference() {
+	if ( typeof window === 'undefined' || ! window.localStorage ) {
+		return false;
+	}
+	try {
+		return '1' === window.localStorage.getItem( CALENDAR_DEBUG_PANEL_STORAGE_KEY );
+	} catch ( e ) {
+		return false;
+	}
+}
+
+/**
+ * @param {boolean} enabled
+ * @return {void}
+ */
+export function setCalendarDebugPanelPreference( enabled ) {
+	if ( typeof window === 'undefined' || ! window.localStorage ) {
+		return;
+	}
+	try {
+		if ( enabled ) {
+			window.localStorage.setItem( CALENDAR_DEBUG_PANEL_STORAGE_KEY, '1' );
+		} else {
+			window.localStorage.removeItem( CALENDAR_DEBUG_PANEL_STORAGE_KEY );
+		}
+	} catch ( e ) {
+		// Ignore quota / private mode failures.
+	}
+}
+
+/**
+ * Keep `window.kfCalendarSettings` flags in sync after an admin toggles the panel.
+ *
+ * @param {boolean} showPanel
+ * @return {void}
+ */
+export function syncCalendarDebugSettingsFlags( showPanel ) {
+	if ( typeof window === 'undefined' || ! window.kfCalendarSettings ) {
+		return;
+	}
+	const settings = window.kfCalendarSettings;
+	const phpForced = !! settings.debug;
+	settings.show_debug_panel = !! showPanel;
+	settings.force_debug_log = phpForced || !! showPanel;
+}
+
 /**
  * Whether verbose calendar diagnostics / console logging is enabled.
  *
@@ -15,6 +67,12 @@ export function isCalendarDebugEnabled() {
 			? window.kfCalendarSettings
 			: {};
 	if ( settings.debug || settings.force_debug_log || settings.show_debug_panel ) {
+		return true;
+	}
+	if (
+		settings.can_toggle_debug_panel &&
+		getCalendarDebugPanelPreference()
+	) {
 		return true;
 	}
 	const diag = settings.add_booking_diagnostics;
@@ -59,7 +117,12 @@ export function shouldShowCalendarDebugPanel() {
 		typeof window !== 'undefined' && window.kfCalendarSettings
 			? window.kfCalendarSettings
 			: {};
-	return !! settings.show_debug_panel;
+	if ( settings.show_debug_panel ) {
+		return true;
+	}
+	return !!(
+		settings.can_toggle_debug_panel && getCalendarDebugPanelPreference()
+	);
 }
 
 /**

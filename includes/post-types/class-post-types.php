@@ -23,12 +23,84 @@ class PostTypes {
 		self::register_pet();
 		self::register_location();
 
+		/*
+		 * Hub CPTs stay in REST for the block editor / staff calendar, but must not be
+		 * anonymously listable (public => false does not gate /wp/v2 published reads).
+		 */
+		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'guard_hub_cpt_rest' ), 10, 3 );
+
 		/**
 		 * Fires after Hub registers `kf_pet` and `kf_location`.
 		 *
 		 * @since 0.1.0
 		 */
 		do_action( 'ltkf_core_post_types_registered' );
+	}
+
+	/**
+	 * Whether the current user may access Hub CPT routes under `/wp/v2/kf-*`.
+	 *
+	 * Owner portal pets use `/kennelflow/v1/me/pets` and are unaffected.
+	 *
+	 * @since 0.3.31
+	 *
+	 * @return bool
+	 */
+	public static function current_user_can_access_hub_cpt_rest() {
+		$allowed = current_user_can( 'edit_posts' );
+
+		/**
+		 * Filter who may read/write Hub `kf_pet` / `kf_location` via core REST.
+		 *
+		 * @since 0.3.31
+		 *
+		 * @param bool $allowed Default: users with `edit_posts` (staff / editors).
+		 */
+		return (bool) apply_filters( 'ltkf_hub_cpt_rest_allowed', $allowed );
+	}
+
+	/**
+	 * Block unauthenticated / non-staff access to `/wp/v2/kf-pets` and `/wp/v2/kf-locations`.
+	 *
+	 * WordPress allows reading any published post type that has `show_in_rest` even when
+	 * `public` is false, which leaked pet/location content and owner names.
+	 *
+	 * @since 0.3.31
+	 *
+	 * @param mixed            $result Response to replace the requested. Default null.
+	 * @param \WP_REST_Server  $server Server instance.
+	 * @param \WP_REST_Request $request Request used to generate the response.
+	 * @return mixed|\WP_Error
+	 */
+	public static function guard_hub_cpt_rest( $result, $server, $request ) {
+		unset( $server );
+
+		if ( null !== $result ) {
+			return $result;
+		}
+
+		if ( ! $request instanceof \WP_REST_Request ) {
+			return $result;
+		}
+
+		$route = (string) $request->get_route();
+		if ( ! preg_match( '#^/wp/v2/kf-(pets|locations)(/|$)#', $route ) ) {
+			return $result;
+		}
+
+		if ( 'OPTIONS' === $request->get_method() ) {
+			return $result;
+		}
+
+		if ( self::current_user_can_access_hub_cpt_rest() ) {
+			return $result;
+		}
+
+		return new \WP_Error(
+			'rest_forbidden',
+			__( 'Sorry, you are not allowed to access KennelFlow pets or locations via the REST API.', 'kennelflow-core' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
 	}
 
 	/**

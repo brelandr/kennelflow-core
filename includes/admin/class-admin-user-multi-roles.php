@@ -65,6 +65,11 @@ class AdminUserMultiRoles {
 			return;
 		}
 
+		// Like WordPress core, users cannot change their own roles.
+		if ( get_current_user_id() === (int) $user->ID ) {
+			return;
+		}
+
 		$editable = get_editable_roles();
 		if ( empty( $editable ) || ! is_array( $editable ) ) {
 			return;
@@ -146,6 +151,15 @@ class AdminUserMultiRoles {
 		}
 
 		if ( ! current_user_can( 'promote_users' ) || ! current_user_can( 'edit_user', $user_id ) ) {
+			return;
+		}
+
+		// Like WordPress core, users cannot change their own roles.
+		if ( get_current_user_id() === $user_id ) {
+			return;
+		}
+
+		if ( ! current_user_can( 'promote_user', $user_id ) ) {
 			return;
 		}
 

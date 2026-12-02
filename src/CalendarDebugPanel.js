@@ -1,10 +1,19 @@
 /**
- * Always-visible admin debug panel for Hub calendar troubleshooting.
+ * Optional admin debug panel for Hub calendar troubleshooting.
+ *
+ * Off by default. Admins with `can_toggle_debug_panel` get a button to show it;
+ * preference is stored in localStorage for the browser.
  *
  * @package KennelFlow
  */
 
+import { useCallback, useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import {
+	getCalendarDebugPanelPreference,
+	setCalendarDebugPanelPreference,
+	syncCalendarDebugSettingsFlags,
+} from './calendarDebug';
 
 /**
  * @param {object}   props
@@ -22,8 +31,52 @@ export function CalendarDebugPanel( {
 	onForceOpenModal,
 	lastError,
 } ) {
-	if ( ! settings || ! settings.show_debug_panel ) {
+	// Capture the PHP/server default once — do not re-read after opt-in mutates
+	// window.kfCalendarSettings.show_debug_panel (that wrongly hid the Hide button).
+	const [ serverForced ] = useState(
+		() => !!( settings && settings.show_debug_panel )
+	);
+	const canToggle = !!( settings && settings.can_toggle_debug_panel );
+
+	const [ optIn, setOptIn ] = useState( () => getCalendarDebugPanelPreference() );
+
+	useEffect( () => {
+		syncCalendarDebugSettingsFlags( serverForced || ( canToggle && optIn ) );
+	}, [ serverForced, canToggle, optIn ] );
+
+	const showPanel = serverForced || ( canToggle && optIn );
+
+	const handleShow = useCallback( () => {
+		setCalendarDebugPanelPreference( true );
+		setOptIn( true );
+		syncCalendarDebugSettingsFlags( true );
+	}, [] );
+
+	const handleHide = useCallback( () => {
+		setCalendarDebugPanelPreference( false );
+		setOptIn( false );
+		syncCalendarDebugSettingsFlags( serverForced );
+	}, [ serverForced ] );
+
+	if ( ! settings ) {
 		return null;
+	}
+
+	if ( ! showPanel ) {
+		if ( ! canToggle ) {
+			return null;
+		}
+		return (
+			<p className="kf-cal-debug-panel__toggle-wrap">
+				<button
+					type="button"
+					className="button-link kf-cal-debug-panel__toggle"
+					onClick={ handleShow }
+				>
+					{ __( 'Show calendar debug', 'kennelflow-core' ) }
+				</button>
+			</p>
+		);
 	}
 
 	const diag = settings.add_booking_diagnostics || {};
@@ -82,6 +135,15 @@ export function CalendarDebugPanel( {
 				<button type="button" className="button" onClick={ onForceOpenModal }>
 					{ __( 'Force open Add booking modal', 'kennelflow-core' ) }
 				</button>
+				{ canToggle && optIn ? (
+					<button
+						type="button"
+						className="button"
+						onClick={ handleHide }
+					>
+						{ __( 'Hide calendar debug', 'kennelflow-core' ) }
+					</button>
+				) : null }
 			</p>
 			<details className="kf-cal-diagnostics__debug">
 				<summary>{ __( 'Raw kfCalendarSettings', 'kennelflow-core' ) }</summary>

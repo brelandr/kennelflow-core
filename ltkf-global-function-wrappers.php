@@ -137,6 +137,50 @@ if ( ! function_exists( 'ltkf_bookings_table_name' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ltkf_resolve_timezone' ) ) {
+	/**
+	 * @param string|\DateTimeZone|null $timezone Timezone.
+	 * @return \DateTimeZone
+	 */
+	function ltkf_resolve_timezone( $timezone = null ) {
+		return \Landtech\KennelFlow\Core\ltkf_resolve_timezone( $timezone );
+	}
+}
+
+if ( ! function_exists( 'ltkf_format_gmt_datetime' ) ) {
+	/**
+	 * @param string                    $mysql_gmt UTC MySQL datetime.
+	 * @param string|\DateTimeZone|null $timezone  Display timezone.
+	 * @param string|null               $format    Optional date format.
+	 * @return string
+	 */
+	function ltkf_format_gmt_datetime( $mysql_gmt, $timezone = null, $format = null ) {
+		return \Landtech\KennelFlow\Core\ltkf_format_gmt_datetime( $mysql_gmt, $timezone, $format );
+	}
+}
+
+if ( ! function_exists( 'ltkf_gmt_to_local_mysql' ) ) {
+	/**
+	 * @param string                    $mysql_gmt UTC MySQL datetime.
+	 * @param string|\DateTimeZone|null $timezone  Target timezone.
+	 * @return string
+	 */
+	function ltkf_gmt_to_local_mysql( $mysql_gmt, $timezone = null ) {
+		return \Landtech\KennelFlow\Core\ltkf_gmt_to_local_mysql( $mysql_gmt, $timezone );
+	}
+}
+
+if ( ! function_exists( 'ltkf_local_mysql_to_gmt' ) ) {
+	/**
+	 * @param string                    $local_mysql Local wall-clock datetime.
+	 * @param string|\DateTimeZone|null $timezone    Source timezone.
+	 * @return string
+	 */
+	function ltkf_local_mysql_to_gmt( $local_mysql, $timezone = null ) {
+		return \Landtech\KennelFlow\Core\ltkf_local_mysql_to_gmt( $local_mysql, $timezone );
+	}
+}
+
 if ( ! function_exists( 'ltkf_get_hub_location_timezone_string' ) ) {
 	function ltkf_get_hub_location_timezone_string( $location_post_id ) {
 		return \Landtech\KennelFlow\Core\ltkf_get_hub_location_timezone_string( $location_post_id );

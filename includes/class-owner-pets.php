@@ -65,6 +65,9 @@ class OwnerPets {
 			'owner_name',
 			array(
 				'get_callback' => static function ( $post ) {
+					if ( ! current_user_can( 'edit_posts' ) ) {
+						return '';
+					}
 					if ( ! is_array( $post ) || empty( $post['id'] ) ) {
 						return '';
 					}

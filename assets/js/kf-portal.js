@@ -359,9 +359,10 @@
 				var btnBook  = wrap.querySelector( '[data-kf-wl-book]' );
 				var btnJoin  = wrap.querySelector( '[data-kf-wl-join]' );
 				var msg      = wrap.querySelector( '[data-kf-wl-msg]' );
-				if ( ! petsWrap || ! loc || ! st || ! en || ! btnCheck || ! btnJoin || ! msg ) {
+				if ( ! petsWrap || ! loc || ! st || ! en || ! btnCheck || ! msg ) {
 					return;
 				}
+				var waitlistEnabled = !! wl.waitlistEnabled;
 
 				function getSelectedPetIds() {
 					var ids = [];
@@ -418,6 +419,13 @@
 					return base + join + params.toString();
 				}
 
+				function hideJoinCta() {
+					if ( btnJoin ) {
+						btnJoin.hidden   = true;
+						btnJoin.disabled = true;
+					}
+				}
+
 				function hideBookCta() {
 					if ( btnBook ) {
 						btnBook.hidden = true;
@@ -425,10 +433,21 @@
 					}
 				}
 
+				function showFullOutcome() {
+					hideBookCta();
+					hideJoinCta();
+					if ( waitlistEnabled && btnJoin ) {
+						msg.textContent  = wl.strings.full;
+						btnJoin.hidden   = false;
+						btnJoin.disabled = false;
+					} else {
+						msg.textContent = wl.strings.fullNoWaitlist || wl.strings.full;
+					}
+				}
+
 				function showAvailableOutcome() {
 					hideBookCta();
-					btnJoin.hidden   = true;
-					btnJoin.disabled = true;
+					hideJoinCta();
 					if ( wl.onlineBoardingEnabled && wl.bookingPageUrl ) {
 						if ( petsMayBookOnline() ) {
 							msg.textContent = wl.strings.availableOnline || wl.strings.available;
@@ -468,8 +487,7 @@
 					function () {
 						msg.textContent  = '';
 						hideBookCta();
-						btnJoin.hidden   = true;
-						btnJoin.disabled = true;
+						hideJoinCta();
 						if ( getSelectedPetIds().length < 1 || ! loc.value || ! st.value || ! en.value ) {
 							msg.textContent = wl.strings.needDates;
 							return;
@@ -508,9 +526,7 @@
 								}
 								var kennels = data.kennel_ids || [];
 								if ( kennels.length === 0 ) {
-									msg.textContent  = wl.strings.full;
-									btnJoin.hidden   = false;
-									btnJoin.disabled = false;
+									showFullOutcome();
 								} else {
 									showAvailableOutcome();
 								}
@@ -527,9 +543,10 @@
 					}
 				);
 
-				btnJoin.addEventListener(
-					'click',
-					function () {
+				if ( btnJoin && waitlistEnabled ) {
+					btnJoin.addEventListener(
+						'click',
+						function () {
 						msg.textContent = '';
 						var startUtc    = toUtcMysql( st.value );
 						var endUtc      = toUtcMysql( en.value );
@@ -592,6 +609,7 @@
 						);
 					}
 				);
+				}
 			}
 
 			initWaitlist();

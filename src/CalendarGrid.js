@@ -21,9 +21,11 @@ import {
 } from './calendarDebug';
 import { renderInBodyPortal } from './calendarPortal';
 import {
+	currentWeekRangeYmdInSiteTimezone,
 	formatUtcMysqlInSiteTimezone,
 	getSiteTimezone,
 	getSiteTimezoneLabel,
+	localYmdMidnightToUtcDate,
 } from './calendarTimezone';
 import './CalendarGrid.css';
 
@@ -370,17 +372,9 @@ export function CalendarGrid( {
 		let s = initialStartDate;
 		let e = initialEndDate;
 		if ( ! s || ! e ) {
-			const now = new Date();
-			const u = Date.UTC(
-				now.getUTCFullYear(),
-				now.getUTCMonth(),
-				now.getUTCDate()
-			);
-			const dow = new Date( u ).getUTCDay();
-			const mondayOffset = ( dow + 6 ) % 7;
-			const monMs = u - mondayOffset * 86400000;
-			s = new Date( monMs ).toISOString().slice( 0, 10 );
-			e = addDaysYmd( s, 6 );
+			const week = currentWeekRangeYmdInSiteTimezone();
+			s = week.start;
+			e = week.end;
 		}
 		return { start: s, end: e };
 	} );
@@ -433,12 +427,12 @@ export function CalendarGrid( {
 	const bookings = calendarQuery.data?.bookings ?? [];
 
 	const weekStart = useMemo(
-		() => parseMysqlUtc( `${ range.start }T00:00:00` ),
+		() => localYmdMidnightToUtcDate( range.start ),
 		[ range.start ]
 	);
 	const weekEnd = useMemo(
-		() => new Date( weekStart.getTime() + 7 * 86400000 ),
-		[ weekStart ]
+		() => localYmdMidnightToUtcDate( addDaysYmd( range.start, 7 ) ),
+		[ range.start ]
 	);
 
 	const dayLabels = useMemo( () => {
@@ -1184,7 +1178,7 @@ export function CalendarGrid( {
 										: '—' }
 								</p>
 								<p className="kf-cal-popover__line">
-									<strong>{ __( 'Kennel / resource', 'kennelflow-core' ) }</strong>{ ' ' }
+									<strong>{ __( 'Kennel / Room', 'kennelflow-core' ) }</strong>{ ' ' }
 									{ popoverResourceTitle && popoverResourceTitle.trim() !== ''
 										? popoverResourceTitle
 										: sprintf(

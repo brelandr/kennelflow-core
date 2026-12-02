@@ -78,6 +78,24 @@ class Portal {
 	}
 
 	/**
+	 * Whether the My Pets “Book a stay” availability UI can run (Boarding spoke active).
+	 *
+	 * @return bool
+	 */
+	protected static function portal_boarding_availability_enabled() {
+		return post_type_exists( 'kennelpress_booking' ) && class_exists( 'KennelFlow_Boarding_Availability' );
+	}
+
+	/**
+	 * Whether owners can join the boarding waitlist from the portal.
+	 *
+	 * @return bool
+	 */
+	protected static function portal_waitlist_enabled() {
+		return ltkf_table_exists( ltkf_waitlist_table_name() );
+	}
+
+	/**
 	 * Localize script for Pay Now (once per request).
 	 *
 	 * @param string $portal_page_url Page with [ltkf_dashboard] (for waiver / checkout links).
@@ -120,10 +138,11 @@ class Portal {
 		}
 
 		$waitlist_vars = array();
-		if ( post_type_exists( 'kennelpress_booking' ) && ltkf_table_exists( ltkf_waitlist_table_name() ) ) {
-			$online_boarding = ltkf_is_owner_online_boarding_enabled();
-			$booking_url     = $online_boarding ? ltkf_get_public_booking_page_url() : '';
-			$eligible_pets   = array();
+		if ( self::portal_boarding_availability_enabled() ) {
+			$online_boarding   = ltkf_is_owner_online_boarding_enabled();
+			$waitlist_enabled  = self::portal_waitlist_enabled();
+			$booking_url       = $online_boarding ? ltkf_get_public_booking_page_url() : '';
+			$eligible_pets     = array();
 			if ( $online_boarding ) {
 				foreach ( $pet_ids as $pid ) {
 					$pid = absint( $pid );
@@ -141,6 +160,7 @@ class Portal {
 				'action'                => 'ltkf_waitlist_join',
 				'restBase'              => esc_url_raw( rest_url( 'kennelflow-boarding/v1/' ) ),
 				'onlineBoardingEnabled' => $online_boarding,
+				'waitlistEnabled'       => $waitlist_enabled,
 				'bookingPageUrl'        => esc_url_raw( $booking_url ),
 				'eligiblePetIds'        => $eligible_pets,
 				'strings'               => array(
@@ -149,6 +169,7 @@ class Portal {
 					'checking'               => __( 'Checking…', 'kennelflow-core' ),
 					'joining'                => __( 'Joining…', 'kennelflow-core' ),
 					'full'                   => __( 'No kennels are available for those dates. You can join the waitlist to be notified if a spot opens.', 'kennelflow-core' ),
+					'fullNoWaitlist'         => __( 'No kennels are available for those dates. Try different dates or contact the facility.', 'kennelflow-core' ),
 					'available'              => __( 'Kennels are available for those dates — book through your facility or staff.', 'kennelflow-core' ),
 					'availableOnline'        => __( 'Kennels are available for those dates. You can book boarding online now.', 'kennelflow-core' ),
 					'availableNeedCompliance' => __( 'Kennels are available, but this pet still needs waiver or vaccination records before booking online.', 'kennelflow-core' ),
@@ -650,11 +671,7 @@ class Portal {
 	 * @return void
 	 */
 	protected static function render_waitlist_booking_section( $pet_ids ) {
-		if ( ! ltkf_table_exists( ltkf_waitlist_table_name() ) ) {
-			return;
-		}
-
-		if ( ! post_type_exists( 'kennelpress_booking' ) || ! class_exists( 'KennelFlow_Boarding_Availability' ) ) {
+		if ( ! self::portal_boarding_availability_enabled() ) {
 			return;
 		}
 
@@ -663,13 +680,21 @@ class Portal {
 			return;
 		}
 
+		$waitlist_enabled = self::portal_waitlist_enabled();
+
 		echo '<div class="kf-portal__waitlist" data-kf-waitlist>';
 
 		echo '<h3 class="kf-portal__subheading">' . esc_html__( 'Book a stay', 'kennelflow-core' ) . '</h3>';
 		if ( ltkf_is_owner_online_boarding_enabled() ) {
-			echo '<p class="kf-portal__hint">' . esc_html__( 'Check if kennels are free for your dates. When available, book boarding online or join the waitlist if the facility is full.', 'kennelflow-core' ) . '</p>';
-		} else {
+			if ( $waitlist_enabled ) {
+				echo '<p class="kf-portal__hint">' . esc_html__( 'Check if kennels are free for your dates. When available, book boarding online or join the waitlist if the facility is full.', 'kennelflow-core' ) . '</p>';
+			} else {
+				echo '<p class="kf-portal__hint">' . esc_html__( 'Check if kennels are free for your dates. When available, book boarding online.', 'kennelflow-core' ) . '</p>';
+			}
+		} elseif ( $waitlist_enabled ) {
 			echo '<p class="kf-portal__hint">' . esc_html__( 'Check if kennels are free for your dates. If the facility is full, you can join the waitlist.', 'kennelflow-core' ) . '</p>';
+		} else {
+			echo '<p class="kf-portal__hint">' . esc_html__( 'Check if kennels are free for your dates.', 'kennelflow-core' ) . '</p>';
 		}
 
 		echo '<div class="kf-portal__waitlist-fields">';
@@ -714,7 +739,10 @@ class Portal {
 
 		echo '<p><button type="button" class="button" data-kf-wl-check>' . esc_html__( 'Check availability', 'kennelflow-core' ) . '</button> ';
 		echo '<a href="#" class="button button-primary" data-kf-wl-book hidden>' . esc_html__( 'Book boarding online', 'kennelflow-core' ) . '</a> ';
-		echo '<button type="button" class="button button-primary" data-kf-wl-join hidden disabled>' . esc_html__( 'Join waitlist', 'kennelflow-core' ) . '</button></p>';
+		if ( $waitlist_enabled ) {
+			echo '<button type="button" class="button button-primary" data-kf-wl-join hidden disabled>' . esc_html__( 'Join waitlist', 'kennelflow-core' ) . '</button>';
+		}
+		echo '</p>';
 		echo '<p class="kf-portal__waitlist-msg" data-kf-wl-msg aria-live="polite"></p>';
 		echo '</div></div>';
 	}
@@ -855,8 +883,8 @@ class Portal {
 		echo '<table class="kf-portal__table"><thead><tr>';
 		echo '<th>' . esc_html__( 'Pet', 'kennelflow-core' ) . '</th>';
 		echo '<th>' . esc_html__( 'Booking', 'kennelflow-core' ) . '</th>';
-		echo '<th>' . esc_html__( 'Start (UTC)', 'kennelflow-core' ) . '</th>';
-		echo '<th>' . esc_html__( 'End (UTC)', 'kennelflow-core' ) . '</th>';
+		echo '<th>' . esc_html__( 'Start', 'kennelflow-core' ) . '</th>';
+		echo '<th>' . esc_html__( 'End', 'kennelflow-core' ) . '</th>';
 		echo '<th>' . esc_html__( 'Status', 'kennelflow-core' ) . '</th>';
 		if ( $show_pay_now ) {
 			echo '<th>' . esc_html__( 'Actions', 'kennelflow-core' ) . '</th>';
@@ -891,11 +919,18 @@ class Portal {
 				$balance_ctx = $balance_map[ (int) $b->post_id ];
 			}
 
+			$start_local = function_exists( 'ltkf_format_gmt_datetime' )
+				? ltkf_format_gmt_datetime( (string) $b->start_gmt )
+				: (string) $b->start_gmt;
+			$end_local   = function_exists( 'ltkf_format_gmt_datetime' )
+				? ltkf_format_gmt_datetime( (string) $b->end_gmt )
+				: (string) $b->end_gmt;
+
 			echo '<tr>';
 			echo '<td>' . esc_html( $pet_title ) . '</td>';
 			echo '<td>' . esc_html( $b_title ) . '</td>';
-			echo '<td>' . esc_html( (string) $b->start_gmt ) . '</td>';
-			echo '<td>' . esc_html( (string) $b->end_gmt ) . '</td>';
+			echo '<td>' . esc_html( $start_local ) . '</td>';
+			echo '<td>' . esc_html( $end_local ) . '</td>';
 			echo '<td>' . esc_html( (string) $b->status ) . '</td>';
 			if ( $show_pay_now ) {
 				echo '<td>';

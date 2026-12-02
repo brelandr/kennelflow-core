@@ -360,6 +360,114 @@ function ltkf_bookings_table_name() {
 }
 
 /**
+ * Resolve an IANA timezone string or DateTimeZone to a DateTimeZone instance.
+ *
+ * Falls back to the WordPress site timezone (Settings → General).
+ *
+ * @param string|\DateTimeZone|null $timezone IANA name, zone object, or null for site TZ.
+ * @return \DateTimeZone
+ */
+function ltkf_resolve_timezone( $timezone = null ) {
+	if ( $timezone instanceof \DateTimeZone ) {
+		return $timezone;
+	}
+	if ( is_string( $timezone ) && '' !== $timezone ) {
+		try {
+			return new \DateTimeZone( $timezone );
+		} catch ( \Exception $e ) {
+			unset( $e );
+		}
+	}
+	if ( function_exists( 'wp_timezone' ) ) {
+		return wp_timezone();
+	}
+	$s = function_exists( 'wp_timezone_string' ) ? (string) wp_timezone_string() : 'UTC';
+	try {
+		return new \DateTimeZone( '' !== $s ? $s : 'UTC' );
+	} catch ( \Exception $e ) {
+		unset( $e );
+		return new \DateTimeZone( 'UTC' );
+	}
+}
+
+/**
+ * Format a UTC MySQL datetime for display in the site (or given) timezone.
+ *
+ * Storage remains UTC; this is display-only.
+ *
+ * @param string                         $mysql_gmt Y-m-d H:i:s UTC (or empty).
+ * @param string|\DateTimeZone|null      $timezone  IANA / zone, or null for wp_timezone().
+ * @param string|null                    $format    PHP date format; default WP date + time options.
+ * @return string Empty string when input is empty or invalid.
+ */
+function ltkf_format_gmt_datetime( $mysql_gmt, $timezone = null, $format = null ) {
+	$mysql_gmt = trim( (string) $mysql_gmt );
+	if ( '' === $mysql_gmt ) {
+		return '';
+	}
+	$ts = strtotime( $mysql_gmt . ' UTC' );
+	if ( false === $ts ) {
+		return '';
+	}
+	if ( null === $format || '' === (string) $format ) {
+		$format = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+	}
+	$tz = ltkf_resolve_timezone( $timezone );
+	return wp_date( (string) $format, $ts, $tz );
+}
+
+/**
+ * Convert a UTC MySQL datetime to a local wall-clock MySQL string (same format, different zone).
+ *
+ * Useful for admin datetime inputs that should show local time while meta stays *_gmt.
+ *
+ * @param string                    $mysql_gmt Y-m-d H:i:s UTC.
+ * @param string|\DateTimeZone|null $timezone  Target zone; null = site TZ.
+ * @return string Y-m-d H:i:s in $timezone, or empty on failure.
+ */
+function ltkf_gmt_to_local_mysql( $mysql_gmt, $timezone = null ) {
+	$mysql_gmt = trim( (string) $mysql_gmt );
+	if ( '' === $mysql_gmt ) {
+		return '';
+	}
+	try {
+		$utc = new \DateTimeImmutable( $mysql_gmt, new \DateTimeZone( 'UTC' ) );
+	} catch ( \Exception $e ) {
+		unset( $e );
+		return '';
+	}
+	$local = $utc->setTimezone( ltkf_resolve_timezone( $timezone ) );
+	return $local->format( 'Y-m-d H:i:s' );
+}
+
+/**
+ * Convert a local wall-clock MySQL datetime to UTC MySQL for storage.
+ *
+ * Accepts `Y-m-d H:i:s`, `Y-m-d H:i`, or `Y-m-d\TH:i` (datetime-local).
+ *
+ * @param string                    $local_mysql Local wall time string.
+ * @param string|\DateTimeZone|null $timezone    Source zone; null = site TZ.
+ * @return string Y-m-d H:i:s UTC, or empty on failure.
+ */
+function ltkf_local_mysql_to_gmt( $local_mysql, $timezone = null ) {
+	$local_mysql = trim( (string) $local_mysql );
+	if ( '' === $local_mysql ) {
+		return '';
+	}
+	$local_mysql = str_replace( 'T', ' ', $local_mysql );
+	if ( preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $local_mysql ) ) {
+		$local_mysql .= ':00';
+	}
+	try {
+		$local = new \DateTimeImmutable( $local_mysql, ltkf_resolve_timezone( $timezone ) );
+	} catch ( \Exception $e ) {
+		unset( $e );
+		return '';
+	}
+	return $local->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+}
+
+/**
  * IANA timezone for a Hub `kf_location` (KennelFlow Boarding facility settings when available).
  *
  * Cached 24 hours per location; invalidated when the location post is saved or deleted.
@@ -1453,6 +1561,71 @@ function ltkf_compliance_gatekeeper_e2e_allow_noncompliant_checkout() {
 }
 
 /**
+ * Whether post content includes any of the given shortcode tags (classic content or block editor).
+ *
+ * @param string        $content Post content.
+ * @param string[]|string $tags  Shortcode tag(s).
+ * @return bool
+ */
+function ltkf_post_content_has_shortcode( $content, $tags ) {
+	if ( ! is_string( $content ) || '' === $content ) {
+		return false;
+	}
+
+	if ( ! is_array( $tags ) ) {
+		$tags = array( $tags );
+	}
+
+	$tags = array_filter( array_map( 'sanitize_key', array_map( 'strval', $tags ) ) );
+	if ( empty( $tags ) ) {
+		return false;
+	}
+
+	foreach ( $tags as $tag ) {
+		if ( has_shortcode( $content, $tag ) ) {
+			return true;
+		}
+	}
+
+	if ( ! function_exists( 'parse_blocks' ) ) {
+		return false;
+	}
+
+	return ltkf_blocks_contain_shortcode( parse_blocks( $content ), $tags );
+}
+
+/**
+ * Recursively scan block markup for core/shortcode blocks.
+ *
+ * @param array[]  $blocks Parsed blocks.
+ * @param string[] $tags   Shortcode tags.
+ * @return bool
+ */
+function ltkf_blocks_contain_shortcode( $blocks, $tags ) {
+	foreach ( (array) $blocks as $block ) {
+		if ( ! is_array( $block ) ) {
+			continue;
+		}
+
+		$block_name = isset( $block['blockName'] ) ? (string) $block['blockName'] : '';
+		if ( 'core/shortcode' === $block_name ) {
+			$inner = isset( $block['innerHTML'] ) ? (string) $block['innerHTML'] : '';
+			foreach ( $tags as $tag ) {
+				if ( has_shortcode( $inner, $tag ) ) {
+					return true;
+				}
+			}
+		}
+
+		if ( ! empty( $block['innerBlocks'] ) && ltkf_blocks_contain_shortcode( $block['innerBlocks'], $tags ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Whether the compiled Hub calendar bundle exists on disk.
  *
  * @return bool
@@ -1475,6 +1648,8 @@ function ltkf_enqueue_hub_calendar_bundle( $script_handle ) {
 	}
 
 	// Ensure WordPress package scripts (React, api-fetch) are registered on front-end and admin.
+	wp_enqueue_script( 'react' );
+	wp_enqueue_script( 'react-dom' );
 	wp_enqueue_script( 'wp-element' );
 	wp_enqueue_script( 'wp-api-fetch' );
 	wp_enqueue_script( 'wp-i18n' );
@@ -1511,19 +1686,29 @@ function ltkf_enqueue_hub_calendar_bundle( $script_handle ) {
 		ltkf_get_calendar_localized_settings()
 	);
 
-	wp_set_script_translations( $script_handle, 'kennelflow-core', LTKF_PLUGIN_DIR . 'languages' );
+	/**
+	 * Load Jed/json translations via wp_set_script_translations (may require CSP unsafe-eval on some hosts).
+	 * Front-end staff calendar skips this by default; strings come from the bundle + localized fallbacks.
+	 *
+	 * @since 0.3.24
+	 *
+	 * @param bool   $use_translations Whether to call wp_set_script_translations.
+	 * @param string $script_handle    Script handle.
+	 */
+	$use_translations = (bool) apply_filters(
+		'ltkf_hub_calendar_use_script_translations',
+		is_admin(),
+		$script_handle
+	);
+	if ( $use_translations ) {
+		wp_set_script_translations( $script_handle, 'kennelflow-core', LTKF_PLUGIN_DIR . 'languages' );
+	}
 
 	wp_enqueue_style(
 		$script_handle,
 		LTKF_PLUGIN_URL . 'build/index.css',
 		array(),
 		$asset['version']
-	);
-
-	wp_add_inline_script(
-		$script_handle,
-		'document.addEventListener("DOMContentLoaded",function(){if(window.kfMountHubCalendars){window.kfMountHubCalendars();}});',
-		'after'
 	);
 
 	return true;
@@ -1668,30 +1853,48 @@ function ltkf_get_calendar_localized_settings() {
 	}
 
 	$debug_enabled = ltkf_calendar_debug_enabled();
-	$show_debug    = $debug_enabled;
-	if ( ! $show_debug && is_admin() && current_user_can( 'manage_options' ) ) {
-		$show_debug = true;
-	}
+	// Default off for admins; WP_DEBUG / ltkf_calendar_debug still forces the panel on.
+	$show_debug = $debug_enabled;
 
 	/**
-	 * Show the in-page KennelFlow calendar debug panel (admins / WP_DEBUG).
+	 * Show the in-page KennelFlow calendar debug panel (WP_DEBUG / explicit filter).
+	 *
+	 * Admins can also opt in from the calendar UI (`can_toggle_debug_panel`).
 	 *
 	 * @since 0.3.8
 	 *
-	 * @param bool $show_debug Default: site admins in wp-admin or when calendar debug is on.
+	 * @param bool $show_debug Default: true only when calendar debug is enabled (WP_DEBUG).
 	 */
 	$show_debug = (bool) apply_filters( 'ltkf_calendar_show_debug_panel', $show_debug );
 
+	$can_toggle_debug = current_user_can( 'manage_options' );
+
+	/**
+	 * Whether the current user may show/hide the Hub calendar debug panel from the UI.
+	 *
+	 * @since 0.3.28
+	 *
+	 * @param bool $can_toggle Default: users with manage_options.
+	 */
+	$can_toggle_debug = (bool) apply_filters( 'ltkf_calendar_can_toggle_debug_panel', $can_toggle_debug );
+
 	$localized = array(
-		'rest_url'             => esc_url_raw( rest_url() ),
-		'nonce'                => wp_create_nonce( 'wp_rest' ),
-		'admin_url'            => admin_url(),
-		'bookings_create_path' => '/kennelflow/v1/bookings',
-		'site_timezone'        => $tz,
-		'debug'                => $debug_enabled,
-		'show_debug_panel'     => $show_debug,
-		'force_debug_log'      => $show_debug || $debug_enabled,
-		'script_version'       => defined( 'LTKF_CORE_VERSION' ) ? (string) LTKF_CORE_VERSION : '',
+		'rest_url'               => esc_url_raw( rest_url() ),
+		'nonce'                  => wp_create_nonce( 'wp_rest' ),
+		'admin_url'              => admin_url(),
+		'bookings_create_path'   => '/kennelflow/v1/bookings',
+		'site_timezone'          => $tz,
+		'debug'                  => $debug_enabled,
+		'show_debug_panel'       => $show_debug,
+		'can_toggle_debug_panel' => $can_toggle_debug,
+		'force_debug_log'        => $show_debug || $debug_enabled,
+		'script_version'         => defined( 'LTKF_CORE_VERSION' ) ? (string) LTKF_CORE_VERSION : '',
+		'strings'                => array(
+			'scripts_did_not_load' => __(
+				'Calendar scripts did not load. Reload the page or check the browser console for JavaScript errors.',
+				'kennelflow-core'
+			),
+		),
 	);
 
 	/**
@@ -1996,6 +2199,10 @@ function ltkf_get_calendar_booking_record_links( $booking ) {
 			}
 			$links['booking']['view'] = $booking_url;
 		}
+
+		if ( ! empty( $links['booking']['edit'] ) && ltkf_is_demo_booking_post( $booking_post_id ) ) {
+			$links['edit_hint'] = ltkf_get_demo_booking_edit_hint();
+		}
 	}
 
 	if ( $pet_id > 0 ) {
@@ -2033,6 +2240,58 @@ function ltkf_get_calendar_booking_record_links( $booking ) {
 	 * @param array<string, mixed> $booking Calendar booking row.
 	 */
 	return apply_filters( 'ltkf_calendar_booking_record_links', $links, $booking );
+}
+
+/**
+ * Post meta key that marks KennelFlow sample / demo entities.
+ *
+ * @return string
+ */
+function ltkf_get_demo_booking_meta_key() {
+	if ( defined( 'KENNELFLOW_DATA_META_DEMO' ) ) {
+		return (string) KENNELFLOW_DATA_META_DEMO;
+	}
+	if ( class_exists( '\Landtech\KennelFlow\Core\DemoDataSeeder' ) ) {
+		return DemoDataSeeder::META_DEMO;
+	}
+	return '_kf_is_demo_data';
+}
+
+/**
+ * Whether a booking post was created as demo / sample data.
+ *
+ * @param int|\WP_Post $post Post ID or object.
+ * @return bool
+ */
+function ltkf_is_demo_booking_post( $post ) {
+	$post = get_post( $post );
+	if ( ! $post instanceof \WP_Post || 'kennelpress_booking' !== $post->post_type ) {
+		return false;
+	}
+
+	$demo_meta = get_post_meta( $post->ID, ltkf_get_demo_booking_meta_key(), true );
+	if ( ! empty( $demo_meta ) ) {
+		return true;
+	}
+
+	$title = trim( (string) $post->post_title );
+	if ( '' !== $title && 0 === stripos( $title, 'Demo ' ) ) {
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Guidance for editing demo appointments (calendar popover + wp-admin booking edit).
+ *
+ * @return string
+ */
+function ltkf_get_demo_booking_edit_hint() {
+	return __(
+		'To change this appointment, scroll to the Booking details panel at the bottom of the edit screen (click the panel title if it is collapsed), update pet, dates, status, or notes, then click Update.',
+		'kennelflow-core'
+	);
 }
 
 /**

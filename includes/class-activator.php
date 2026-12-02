@@ -132,7 +132,13 @@ class Activator {
 		}
 
 		if ( version_compare( $stored, LTKF_CORE_VERSION, '<' ) ) {
+			require_once LTKF_PLUGIN_DIR . 'includes/class-core-db.php';
+			CoreDb::install();
 			update_option( 'ltkf_core_db_version', LTKF_CORE_VERSION, false );
+		}
+
+		if ( class_exists( 'WaitlistDb' ) ) {
+			WaitlistDb::install();
 		}
 	}
 }
