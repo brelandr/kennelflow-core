@@ -22,6 +22,7 @@ if ( ! defined( 'LTKF_SUITE_LICENSE_PRODUCT_ID' ) ) {
 
 $ltkf_licensing_dir = dirname( __FILE__ ) . '/';
 
+require_once $ltkf_licensing_dir . 'class-kennelflow-landtech-license-site-token-store.php';
 require_once $ltkf_licensing_dir . 'class-kennelflow-landtech-license-client-sdk.php';
 require_once $ltkf_licensing_dir . 'class-landtech-premium-update-offer.php';
 require_once $ltkf_licensing_dir . 'class-kennelflow-landtech-license-admin-settings-helper.php';

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# LTWD zip hygiene: no ._*, .DS_Store, .git, node_modules, .cursor*, backups or secrets in any zip built here.
+[ -r "$HOME/wordpress-plugins/_shared/zip-hygiene.sh" ] && . "$HOME/wordpress-plugins/_shared/zip-hygiene.sh"
 #
 # Build kennelflow-core.zip for WordPress.org / manual install (run from this directory):
 #   ./create-plugin-zip.sh

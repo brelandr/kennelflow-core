@@ -1381,3 +1381,22 @@ Add these items to every `@PreSubmit` run:
 27. No `if ( ! function_exists( 'plugin_own_function' ) )` / `if ( ! class_exists( 'Plugin_Own_Class' ) )`
     wrapping around the plugin's OWN declarations — reserved for genuine third-party dependency checks and
     shared libraries only.
+
+<!-- LTWD-SECURITY-RULES v1 -->
+## Security rules (outside auditor findings — ship blockers)
+Full text: `.cursor/rules/security-auditor-lessons.mdc` (always applies). Summary:
+- `'public' => false` does NOT hide a post type or taxonomy from REST. Anything with `show_in_rest => true` is readable by logged-out visitors. Private data: `show_in_rest => false`, or keep it true AND add a `rest_pre_dispatch` guard (refuse `/wp/v2/{rest_base}` unless `current_user_can( 'edit_posts' )`). Never register private meta with `show_in_rest`.
+- Before release, check logged out: `/?rest_route=/wp/v2/types`, then each non-core type's collection. Anything returning 200 must be intentionally public.
+- No `permission_callback => '__return_true'` on private reads/writes. Public only for deliberate public reads and signed webhooks (comment why).
+- Money/donations: never trust a client-posted amount, de-duplicate on the provider payment ID, never attach a record to an account from a posted email, verify payment with the provider.
+- Webhooks: verify provider signature or `hash_equals()` secret, idempotent, no payload/PII logging.
+- Every action: nonce AND `current_user_can`; sanitize input, escape output, `$wpdb->prepare()`; no secrets in git; no debug endpoints in production.
+- When fixing one plugin, grep every sibling (free, Premium, SVN trunk, demo copies) for the same pattern and fix them in the same task.
+<!-- /LTWD-SECURITY-RULES -->
+
+<!-- LTWD-ZIP-RULES v1 -->
+## Zip packaging hygiene (ship blocker)
+Full text: `.cursor/rules/zip-packaging-hygiene.mdc`. Every script that builds a zip must have, right under the shebang:
+`[ -r "$HOME/wordpress-plugins/_shared/zip-hygiene.sh" ] && . "$HOME/wordpress-plugins/_shared/zip-hygiene.sh"`
+(puts the cleaning `zip` wrapper first on PATH: no `._*`, `.DS_Store`, `.git`, `node_modules`, `.cursor*`, `.env`, `*.bak`, `*.local`, secrets). Node/Python builders use the same ignore list. Run `~/wordpress-plugins/_shared/audit-zip.sh <zip>` before any zip leaves the machine; it must print OK.
+<!-- /LTWD-ZIP-RULES -->

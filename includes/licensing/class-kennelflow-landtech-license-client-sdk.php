@@ -13,6 +13,7 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 	/**
 	 * Minimal client for LandTech licensing update checks.
 	 *
+	 * When a G2 site token (lt2_…) is stored, it is preferred over G1 Bearer/HMAC on all routes.
 	 * When a shared secret is set, obtains a 24h (filterable server-side) Bearer token via
 	 * POST /landtech-license/v1/access-token (HMAC bootstrap) and uses it on /check-update and /status,
 	 * falling back to per-request HMAC if the token is missing or rejected.
@@ -51,16 +52,38 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 		protected $shared_secret = '';
 
 		/**
+		 * Adoption telemetry slug (X-Landtech-Client-Slug).
+		 *
+		 * @var string
+		 */
+		protected $client_slug = '';
+
+		/**
+		 * Optional encrypted G2 token store.
+		 *
+		 * @var KennelFlow_Landtech_License_Site_Token_Store|null
+		 */
+		protected $site_token_store = null;
+
+		/**
 		 * Constructor.
 		 *
-		 * @param string     $server_url    Server URL.
-		 * @param int|string $product_id    Numeric WC product ID or string slug.
-		 * @param string     $shared_secret Shared secret.
+		 * @param string     $server_url              Server URL.
+		 * @param int|string $product_id              Numeric WC product ID or string slug.
+		 * @param string     $shared_secret           Shared secret (optional for G2-first greenfield zips).
+		 * @param string     $client_slug             X-Landtech-Client-Slug for adoption telemetry.
+		 * @param string     $site_token_option_prefix Option prefix for G2 storage; empty = no auto storage.
 		 */
-		public function __construct( $server_url, $product_id, $shared_secret = '' ) {
+		public function __construct( $server_url, $product_id, $shared_secret = '', $client_slug = '', $site_token_option_prefix = '' ) {
 			$this->server_url    = trailingslashit( esc_url_raw( $server_url ) );
 			$this->product_id    = self::normalize_product_id( $product_id );
 			$this->shared_secret = sanitize_text_field( (string) $shared_secret );
+			$this->client_slug   = sanitize_key( (string) $client_slug );
+
+			$site_token_option_prefix = sanitize_key( (string) $site_token_option_prefix );
+			if ( '' !== $site_token_option_prefix && class_exists( 'KennelFlow_Landtech_License_Site_Token_Store', false ) ) {
+				$this->site_token_store = new KennelFlow_Landtech_License_Site_Token_Store( $site_token_option_prefix );
+			}
 		}
 
 		/**
@@ -144,7 +167,8 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 		/**
 		 * POST /status — same auth as check_update.
 		 *
-		 * @param string $license_key License key.
+		 * @param string $license_key     License key.
+		 * @param string $plugin_version  Optional installed plugin version for ceiling checks.
 		 * @return array<string,mixed>|WP_Error
 		 */
 		public function get_license_status( $license_key, $plugin_version = '' ) {
@@ -160,11 +184,285 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 			);
 
 			$plugin_version = sanitize_text_field( (string) $plugin_version );
-			if ( '' !== $plugin_version && function_exists( 'ltkf_suite_landtech_license_normalize_semver' ) ) {
-				$body['plugin_version'] = ltkf_suite_landtech_license_normalize_semver( $plugin_version );
+			if ( '' !== $plugin_version ) {
+				$body['plugin_version'] = landtech_license_normalize_semver( $plugin_version );
 			}
 
 			return $this->post_landtech_endpoint( 'status', $license_key, $body, true );
+		}
+
+		/**
+		 * POST /activate — issue or refresh G2 site token.
+		 *
+		 * @param string $license_key License key.
+		 * @return array<string,mixed>|WP_Error
+		 */
+		public function activate_site( $license_key ) {
+			$license_key = sanitize_text_field( $license_key );
+
+			if ( empty( $license_key ) || empty( $this->server_url ) || ! $this->has_valid_product_id() ) {
+				return new WP_Error( 'invalid_client_configuration', __( 'License client is not configured correctly.', 'kennelflow-core' ) );
+			}
+
+			$body = array(
+				'license_key' => $license_key,
+				'site_url'    => $this->get_site_url_for_api(),
+				'product_id'  => is_int( $this->product_id ) ? $this->product_id : 0,
+			);
+
+			return $this->post_landtech_endpoint( 'activate', $license_key, $body, true );
+		}
+
+		/**
+		 * POST /deactivate — revoke G2 site token for this site.
+		 *
+		 * @param string $license_key License key.
+		 * @return array<string,mixed>|WP_Error
+		 */
+		public function deactivate_site( $license_key ) {
+			$license_key = sanitize_text_field( $license_key );
+
+			if ( empty( $license_key ) || empty( $this->server_url ) || ! $this->has_valid_product_id() ) {
+				return new WP_Error( 'invalid_client_configuration', __( 'License client is not configured correctly.', 'kennelflow-core' ) );
+			}
+
+			$body = array(
+				'license_key' => $license_key,
+				'site_url'    => $this->get_site_url_for_api(),
+			);
+
+			return $this->post_landtech_endpoint( 'deactivate', $license_key, $body, true );
+		}
+
+		/**
+		 * POST /enroll: join a fleet (DNS-suffix) license without a pasted key.
+		 *
+		 * The server checks that this site's domain is covered, calls back to prove the site controls the
+		 * domain (see register_enroll_verify_route), then returns the fleet key and a G2 site token.
+		 *
+		 * @param int $numeric_product_id WooCommerce product ID (parent or variation) of the product line.
+		 * @return array<string,mixed>|WP_Error Payload with license_key and site_token on success.
+		 */
+		public function enroll_fleet_site( $numeric_product_id ) {
+			$numeric_product_id = absint( $numeric_product_id );
+			if ( empty( $this->server_url ) || '' === $this->shared_secret || $numeric_product_id < 1 ) {
+				return new WP_Error( 'invalid_client_configuration', __( 'License client is not configured correctly.', 'kennelflow-core' ) );
+			}
+
+			$timestamp = (string) time();
+			$site_url  = $this->get_site_url_for_api();
+			$response  = wp_remote_post(
+				$this->server_url . 'wp-json/landtech-license/v1/enroll',
+				array(
+					'timeout' => 30,
+					'headers' => array(
+						'Content-Type'            => 'application/json',
+						'Accept'                  => 'application/json',
+						'X-Landtech-Site'         => $site_url,
+						'X-Landtech-Client-Slug'  => $this->get_client_slug_header(),
+						'X-Landtech-Timestamp'    => $timestamp,
+						'X-Landtech-Signature'    => hash_hmac( 'sha256', 'enroll|' . $numeric_product_id . '|' . $timestamp, $this->shared_secret ),
+					),
+					'body'    => wp_json_encode(
+						array(
+							'site_url'   => $site_url,
+							'product_id' => $numeric_product_id,
+						)
+					),
+				)
+			);
+			if ( is_wp_error( $response ) ) {
+				return $response;
+			}
+
+			$code = (int) wp_remote_retrieve_response_code( $response );
+			$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+			if ( $code < 200 || $code >= 300 || ! is_array( $data ) || empty( $data['success'] ) || empty( $data['license_key'] ) || empty( $data['site_token'] ) ) {
+				$reason  = is_array( $data ) && isset( $data['code'] ) ? sanitize_key( (string) $data['code'] ) : 'enroll_failed';
+				$message = is_array( $data ) && isset( $data['message'] ) ? sanitize_text_field( (string) $data['message'] ) : __( 'Fleet enrollment failed.', 'kennelflow-core' );
+				return new WP_Error( $reason, $message, array( 'status' => $code ) );
+			}
+
+			$this->persist_site_token_from_payload( sanitize_text_field( (string) $data['license_key'] ), $data );
+
+			return $data;
+		}
+
+		/**
+		 * Answer the license server's domain-control check for fleet enrollment.
+		 *
+		 * Registers GET /wp-json/landtech-license-client/v1/verify/{slug}. The route is public on purpose: it only
+		 * returns hash_hmac( nonce|host|slug ) and an HMAC cannot be forged without the shared secret, which the
+		 * server alone sends nonces for. Call once from the plugin bootstrap.
+		 *
+		 * @param string   $client_slug      Same slug passed to the SDK constructor.
+		 * @param callable $secret_callback  Returns the shared secret (string).
+		 * @return void
+		 */
+		public static function register_enroll_verify_route( $client_slug, $secret_callback ) {
+			$client_slug = sanitize_key( (string) $client_slug );
+			if ( '' === $client_slug || ! is_callable( $secret_callback ) ) {
+				return;
+			}
+
+			add_action(
+				'rest_api_init',
+				static function () use ( $client_slug, $secret_callback ) {
+					register_rest_route(
+						'landtech-license-client/v1',
+						'/verify/' . $client_slug,
+						array(
+							'methods'             => 'GET',
+							'permission_callback' => '__return_true', // Public by design: see docblock; returns only an HMAC proof.
+							'args'                => array(
+								'nonce' => array(
+									'required'          => true,
+									'sanitize_callback' => 'sanitize_text_field',
+									'validate_callback' => static function ( $value ) {
+										return is_string( $value ) && 1 === preg_match( '/^[a-f0-9]{32,128}$/', $value );
+									},
+								),
+							),
+							'callback'            => static function ( $request ) use ( $client_slug, $secret_callback ) {
+								$secret = (string) call_user_func( $secret_callback );
+								if ( '' === $secret ) {
+									return new WP_Error( 'not_configured', 'Not configured.', array( 'status' => 404 ) );
+								}
+								$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+								if ( 0 === strpos( $host, 'www.' ) ) {
+									$host = substr( $host, 4 );
+								}
+								return rest_ensure_response(
+									array(
+										'proof' => hash_hmac( 'sha256', (string) $request->get_param( 'nonce' ) . '|' . $host . '|' . $client_slug, $secret ),
+									)
+								);
+							},
+						)
+					);
+				}
+			);
+		}
+
+		/**
+		 * Ensure a G2 site token exists (activate when missing).
+		 *
+		 * @param string $license_key License key.
+		 * @return true|WP_Error
+		 */
+		public function ensure_site_activation( $license_key ) {
+			$license_key = sanitize_text_field( $license_key );
+			if ( '' === $license_key ) {
+				return new WP_Error( 'missing_license_key', __( 'License key is required.', 'kennelflow-core' ) );
+			}
+
+			$existing = $this->get_stored_site_token( $license_key );
+			if ( '' !== $existing ) {
+				return true;
+			}
+
+			$result = $this->activate_site( $license_key );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+
+			$this->persist_site_token_from_payload( $license_key, $result );
+
+			return true;
+		}
+
+		/**
+		 * @return string
+		 */
+		protected function get_site_url_for_api() {
+			$url = home_url( '/' );
+			$url = untrailingslashit( esc_url_raw( (string) $url ) );
+
+			return (string) apply_filters( 'landtech_license_site_url_for_api', $url, $this->client_slug );
+		}
+
+		/**
+		 * @return string
+		 */
+		protected function get_client_slug_header() {
+			$slug = $this->client_slug;
+			if ( '' === $slug ) {
+				$slug = (string) apply_filters( 'landtech_license_client_slug', 'unknown', $this );
+			}
+
+			return sanitize_key( $slug );
+		}
+
+		/**
+		 * @param string $license_key License key.
+		 * @return string
+		 */
+		protected function get_stored_site_token( $license_key ) {
+			$token = '';
+			if ( $this->site_token_store instanceof KennelFlow_Landtech_License_Site_Token_Store ) {
+				$token = $this->site_token_store->get( $license_key );
+			}
+
+			$token = (string) apply_filters( 'landtech_license_get_site_token', $token, $license_key, $this );
+
+			return sanitize_text_field( $token );
+		}
+
+		/**
+		 * @param string              $license_key License key.
+		 * @param array<string,mixed> $payload     Response body.
+		 * @return void
+		 */
+		protected function persist_site_token_from_payload( $license_key, array $payload ) {
+			if ( empty( $payload['site_token'] ) ) {
+				return;
+			}
+
+			$token = sanitize_text_field( (string) $payload['site_token'] );
+			if ( $this->site_token_store instanceof KennelFlow_Landtech_License_Site_Token_Store ) {
+				$this->site_token_store->store( $license_key, $token );
+			}
+
+			do_action( 'landtech_license_store_site_token', $license_key, $token, $this );
+		}
+
+		/**
+		 * @param string|array<string> $response      WP HTTP response.
+		 * @param string               $license_key   License key.
+		 * @param array<string,mixed>  $parsed_body Parsed JSON body.
+		 * @return void
+		 */
+		protected function maybe_persist_rotated_site_token( $response, $license_key, array $parsed_body ) {
+			$rotate = '';
+			if ( is_array( $response ) ) {
+				$rotate = wp_remote_retrieve_header( $response, 'x-landtech-token-rotate' );
+				if ( is_array( $rotate ) ) {
+					$rotate = (string) end( $rotate );
+				}
+			}
+			if ( ! is_string( $rotate ) || '' === $rotate ) {
+				if ( ! empty( $parsed_body['site_token'] ) ) {
+					$rotate = (string) $parsed_body['site_token'];
+				}
+			}
+			if ( '' !== $rotate && 0 === strpos( $rotate, 'lt2_' ) ) {
+				$this->persist_site_token_from_payload( $license_key, array( 'site_token' => $rotate ) );
+			}
+		}
+
+		/**
+		 * Drop stored G2 site token (invalid auth or local deactivate).
+		 *
+		 * @param string $license_key License key (unused; API symmetry).
+		 * @return void
+		 */
+		public function clear_site_token_cache( $license_key ) {
+			unset( $license_key );
+			if ( $this->site_token_store instanceof KennelFlow_Landtech_License_Site_Token_Store ) {
+				$this->site_token_store->clear();
+			}
+
+			do_action( 'landtech_license_clear_site_token', $this );
 		}
 
 		/**
@@ -216,13 +514,16 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 		 * @param array  $body        JSON body.
 		 * @param bool   $retry_hmac       Retry with HMAC only after invalid_auth.
 		 * @param bool   $force_hmac_only  Skip Bearer; use timestamp signature only.
+		 * @param bool   $skip_g2          Skip G2 bearer (retry path).
 		 * @return array<string,mixed>|WP_Error
 		 */
-		protected function post_landtech_endpoint( $route, $license_key, $body, $retry_hmac = true, $force_hmac_only = false ) {
+		protected function post_landtech_endpoint( $route, $license_key, $body, $retry_hmac = true, $force_hmac_only = false, $skip_g2 = false ) {
 			$request_url = $this->server_url . 'wp-json/landtech-license/v1/' . ltrim( (string) $route, '/' );
-			$headers     = $this->build_auth_headers( $license_key, $force_hmac_only );
+			$headers     = $this->build_auth_headers( $license_key, $force_hmac_only, $skip_g2 );
+			$headers['X-Landtech-Client-Slug'] = $this->get_client_slug_header();
+			$headers['X-Landtech-Site']        = $this->get_site_url_for_api();
 
-			$response = wp_remote_post(
+			$response = wp_safe_remote_post(
 				$request_url,
 				array(
 					'timeout' => 20,
@@ -250,14 +551,16 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 				$error_data    = isset( $data['data'] ) && is_array( $data['data'] ) ? $data['data'] : array();
 				$reason_code   = isset( $error_data['reason_code'] ) ? sanitize_key( (string) $error_data['reason_code'] ) : '';
 
-				if ( $retry_hmac && 'check-update' === $route && 'invalid_auth' === $reason_code && ! empty( $this->shared_secret ) ) {
-					$this->clear_access_token_cache( $license_key );
-					return $this->post_landtech_endpoint( $route, $license_key, $body, false, true );
-				}
-
-				if ( $retry_hmac && 'status' === $route && 'invalid_auth' === $reason_code && ! empty( $this->shared_secret ) ) {
-					$this->clear_access_token_cache( $license_key );
-					return $this->post_landtech_endpoint( $route, $license_key, $body, false, true );
+				if ( $retry_hmac && 'invalid_auth' === $reason_code ) {
+					$used_g2 = ! $skip_g2 && '' !== $this->get_stored_site_token( $license_key );
+					if ( $used_g2 ) {
+						$this->clear_site_token_cache( $license_key );
+						return $this->post_landtech_endpoint( $route, $license_key, $body, true, false, true );
+					}
+					if ( ! empty( $this->shared_secret ) && ! $force_hmac_only && in_array( $route, array( 'check-update', 'status', 'activate', 'deactivate' ), true ) ) {
+						$this->clear_access_token_cache( $license_key );
+						return $this->post_landtech_endpoint( $route, $license_key, $body, false, true, true );
+					}
 				}
 
 				if ( 'check-update' === $route ) {
@@ -271,18 +574,34 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 				return new WP_Error( 'invalid_license_response', __( 'License server returned an invalid response.', 'kennelflow-core' ) );
 			}
 
+			if ( in_array( $route, array( 'activate', 'check-update', 'status' ), true ) ) {
+				$this->maybe_persist_rotated_site_token( $response, $license_key, $data );
+				if ( 'activate' === $route && ! empty( $data['site_token'] ) ) {
+					$this->persist_site_token_from_payload( $license_key, $data );
+				}
+			}
+
 			return $data;
 		}
 
 		/**
 		 * Build Authorization / HMAC headers.
 		 *
-		 * @param string $license_key    License key.
-		 * @param bool   $force_hmac_only Only HMAC (no Bearer).
+		 * @param string $license_key       License key.
+		 * @param bool   $force_hmac_only   Only HMAC (no Bearer).
+		 * @param bool   $skip_g2           Skip G2 bearer.
 		 * @return array<string,string>
 		 */
-		protected function build_auth_headers( $license_key, $force_hmac_only ) {
+		protected function build_auth_headers( $license_key, $force_hmac_only, $skip_g2 = false ) {
 			$headers = array();
+
+			if ( ! $skip_g2 && ! $force_hmac_only ) {
+				$site_token = $this->get_stored_site_token( $license_key );
+				if ( '' !== $site_token ) {
+					$headers['Authorization'] = 'Bearer ' . $site_token;
+					return $headers;
+				}
+			}
 
 			if ( ! empty( $this->shared_secret ) && ! $force_hmac_only ) {
 				$token = $this->get_cached_or_fetch_access_token( $license_key );
@@ -431,6 +750,19 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 				return $message;
 			}
 
+			if ( 'subscription_expired' === $reason_code ) {
+				$url = isset( $error_data['renewal_url'] ) ? esc_url_raw( (string) $error_data['renewal_url'] ) : '';
+				$message = __( 'Your subscription is not active. Renew to restore updates and license activation.', 'kennelflow-core' );
+				if ( ! empty( $url ) ) {
+					$message .= ' ' . sprintf(
+						/* translators: %s: renewal URL */
+						__( 'Renew here: %s', 'kennelflow-core' ),
+						$url
+					);
+				}
+				return $message;
+			}
+
 			if ( 'license_not_found' === $reason_code ) {
 				return __(
 					'The LandTech license server has no entitlement row for this key. LMFWC/store activation can still show valid; updates require this license to exist in the server database (sync from WooCommerce/LMFWC) and the client to use the same license URL, product ID, and shared secret as configured on the server.',
@@ -443,30 +775,40 @@ if ( ! class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
 	}
 }
 
-if ( ! function_exists( 'ltkf_suite_landtech_license_normalize_semver' ) ) {
+if ( ! function_exists( 'landtech_license_normalize_semver' ) ) {
 	/**
-	 * @param mixed $version Raw version.
+	 * Normalize semver for comparisons (trim, strip leading v/V).
+	 *
+	 * @param mixed $version Raw version string.
 	 * @return string
 	 */
-	function ltkf_suite_landtech_license_normalize_semver( $version ) {
+	function landtech_license_normalize_semver( $version ) {
 		$version = is_string( $version ) ? trim( $version ) : trim( (string) $version );
 		if ( '' === $version ) {
 			return '';
+		}
+
+		if ( preg_match( '/^(?:ver(?:sion)?\.?)\s*([0-9].*)$/i', $version, $matches ) ) {
+			$version = trim( $matches[1] );
+		} elseif ( preg_match( '/^v([0-9].*)$/i', $version, $matches ) ) {
+			$version = trim( $matches[1] );
 		}
 
 		return sanitize_text_field( ltrim( $version, 'vV' ) );
 	}
 }
 
-if ( ! function_exists( 'ltkf_suite_landtech_license_append_plugin_version_to_url' ) ) {
+if ( ! function_exists( 'landtech_license_append_plugin_version_to_url' ) ) {
 	/**
-	 * @param string $url            LMFWC URL.
-	 * @param string $plugin_version Installed version.
+	 * Append plugin_version query arg for LMFWC activate/validate URLs.
+	 *
+	 * @param string $url            Request URL.
+	 * @param string $plugin_version Installed plugin version constant.
 	 * @return string
 	 */
-	function ltkf_suite_landtech_license_append_plugin_version_to_url( $url, $plugin_version ) {
+	function landtech_license_append_plugin_version_to_url( $url, $plugin_version ) {
 		$url            = esc_url_raw( (string) $url );
-		$plugin_version = ltkf_suite_landtech_license_normalize_semver( $plugin_version );
+		$plugin_version = landtech_license_normalize_semver( $plugin_version );
 		if ( '' === $url || '' === $plugin_version ) {
 			return $url;
 		}
@@ -475,57 +817,41 @@ if ( ! function_exists( 'ltkf_suite_landtech_license_append_plugin_version_to_ur
 	}
 }
 
-if ( ! function_exists( 'ltkf_suite_landtech_license_i18n' ) ) {
+if ( ! function_exists( 'landtech_license_lmfwc_request_url_with_plugin_version' ) ) {
 	/**
-	 * License helper strings with a literal text domain per KennelFlow plugin (Plugin Check).
+	 * Append plugin_version to an LMFWC REST URL (after query-auth helpers if used).
 	 *
-	 * @param string $message_key revoked|reason|version_ceiling.
-	 * @param string $text_domain Plugin text domain slug.
-	 * @return string Unescaped translated string.
+	 * @param string $url            LMFWC REST URL.
+	 * @param string $plugin_version Installed plugin version.
+	 * @return string
 	 */
-	function ltkf_suite_landtech_license_i18n( $message_key, $text_domain ) {
-		$message_key = sanitize_key( (string) $message_key );
-		unset( $text_domain ); // Shared helper lives in Core; always use kennelflow-core domain.
-
-		if ( 'revoked' === $message_key ) {
-			return __( 'This license has been revoked on the entitlement server and cannot be activated.', 'kennelflow-core' );
-		}
-
-		if ( 'reason' === $message_key ) {
-			/* translators: %s: server-provided reason text */
-			return __( 'Reason: %s', 'kennelflow-core' );
-		}
-
-		if ( 'version_ceiling' === $message_key ) {
-			/* translators: 1: requested plugin version, 2: highest entitled version */
-			return __( 'This license cannot activate version %1$s. Your update entitlement has ended; the highest entitled version is %2$s.', 'kennelflow-core' );
-		}
-
-		return '';
+	function landtech_license_lmfwc_request_url_with_plugin_version( $url, $plugin_version ) {
+		return landtech_license_append_plugin_version_to_url( $url, $plugin_version );
 	}
 }
 
-if ( ! function_exists( 'ltkf_suite_landtech_license_precheck_activation_blocked_message' ) ) {
+if ( ! function_exists( 'landtech_license_precheck_activation_blocked_message' ) ) {
 	/**
-	 * Optional client-side check before LMFWC activate: block when LandTech reports revoked (needs shared secret).
+	 * Optional client-side check before LMFWC activate: block when LandTech reports revoked
+	 * or when an expired key targets a plugin version above last_eligible_version.
 	 * Server-side REST enforcement remains authoritative when the store runs LandTech License Server.
 	 *
-	 * @param string               $license_key   Key to activate.
-	 * @param string               $server_url    Store base URL.
-	 * @param int|string           $product_id    Product ID (numeric) or slug.
-	 * @param string               $shared_secret LandTech HMAC secret (empty = skip check).
-	 * @param string               $text_domain   Text domain for translated strings in this helper.
-	 * @param string               $plugin_version Installed plugin version for expired ceiling checks.
+	 * @param string               $license_key     Key to activate.
+	 * @param string               $server_url      Store base URL.
+	 * @param int|string           $product_id      Product ID (numeric) or slug.
+	 * @param string               $shared_secret   LandTech HMAC secret (empty = skip check).
+	 * @param string               $text_domain     Text domain for translated strings in this helper.
+	 * @param string               $plugin_version  Installed plugin version (required for expired ceiling checks).
 	 * @return string Empty to allow LMFWC activation; non-empty user-facing message if blocked.
 	 */
-	function ltkf_suite_landtech_license_precheck_activation_blocked_message( $license_key, $server_url, $product_id, $shared_secret, $text_domain = 'kennelflow-core', $plugin_version = '' ) {
+	function landtech_license_precheck_activation_blocked_message( $license_key, $server_url, $product_id, $shared_secret, $text_domain = 'default', $plugin_version = '' ) {
 		$license_key   = sanitize_text_field( (string) $license_key );
 		$server_url    = esc_url_raw( (string) $server_url );
 		$shared_secret = sanitize_text_field( (string) $shared_secret );
 		$text_domain   = sanitize_text_field( (string) $text_domain );
 
 		if ( '' === $text_domain ) {
-			$text_domain = 'kennelflow-core';
+			$text_domain = 'default';
 		}
 
 		if ( '' === $license_key || '' === $server_url || '' === $shared_secret ) {
@@ -548,11 +874,11 @@ if ( ! function_exists( 'ltkf_suite_landtech_license_precheck_activation_blocked
 			if ( is_array( $data ) ) {
 				$reason = isset( $data['reason_code'] ) ? sanitize_key( (string) $data['reason_code'] ) : '';
 				if ( 'revoked' === $reason ) {
-					$msg = ltkf_suite_landtech_license_i18n( 'revoked', $text_domain );
+					$msg = __( 'This license has been revoked on the entitlement server and cannot be activated.', $text_domain );
 					if ( ! empty( $data['revocation_reason'] ) ) {
 						$msg .= ' ' . sprintf(
 							/* translators: %s: revocation reason */
-							ltkf_suite_landtech_license_i18n( 'reason', $text_domain ),
+							__( 'Reason: %s', $text_domain ),
 							sanitize_text_field( (string) $data['revocation_reason'] )
 						);
 					}
@@ -569,11 +895,11 @@ if ( ! function_exists( 'ltkf_suite_landtech_license_precheck_activation_blocked
 		$reason  = isset( $st['reason_code'] ) ? sanitize_key( (string) $st['reason_code'] ) : '';
 		$revoked = ! empty( $st['is_revoked'] ) || 'revoked' === $reason;
 		if ( $revoked ) {
-			$msg = ltkf_suite_landtech_license_i18n( 'revoked', $text_domain );
+			$msg = __( 'This license has been revoked on the entitlement server and cannot be activated.', $text_domain );
 			if ( ! empty( $st['revocation_reason'] ) ) {
 				$msg .= ' ' . sprintf(
 					/* translators: %s: revocation reason */
-					ltkf_suite_landtech_license_i18n( 'reason', $text_domain ),
+					__( 'Reason: %s', $text_domain ),
 					sanitize_text_field( (string) $st['revocation_reason'] )
 				);
 			}
@@ -581,15 +907,30 @@ if ( ! function_exists( 'ltkf_suite_landtech_license_precheck_activation_blocked
 		}
 
 		if ( ! empty( $st['version_above_ceiling'] ) || 'version_exceeds_entitlement' === $reason ) {
-			$ceiling = isset( $st['last_eligible_version'] ) ? ltkf_suite_landtech_license_normalize_semver( (string) $st['last_eligible_version'] ) : '';
-			$attempt = ltkf_suite_landtech_license_normalize_semver( $plugin_version );
+			$ceiling = isset( $st['last_eligible_version'] ) ? landtech_license_normalize_semver( (string) $st['last_eligible_version'] ) : '';
+			$attempt = landtech_license_normalize_semver( $plugin_version );
 			if ( '' !== $ceiling && '' !== $attempt ) {
 				return sprintf(
 					/* translators: 1: attempted version, 2: max entitled version */
-					ltkf_suite_landtech_license_i18n( 'version_ceiling', $text_domain ),
+					__( 'This license cannot activate version %1$s. Your update entitlement has ended; the highest entitled version is %2$s.', $text_domain ),
 					$attempt,
 					$ceiling
 				);
+			}
+		}
+
+		if ( isset( $st['activation_allowed'] ) && empty( $st['activation_allowed'] ) ) {
+			if ( 'subscription_expired' === $reason || ( isset( $st['purchase_type'] ) && 'subscription' === sanitize_text_field( (string) $st['purchase_type'] ) ) ) {
+				$renewal = isset( $st['renewal_url'] ) ? esc_url_raw( (string) $st['renewal_url'] ) : '';
+				$msg     = __( 'This subscription license is not active and cannot be activated. Renew your subscription to continue.', $text_domain );
+				if ( ! empty( $renewal ) ) {
+					$msg .= ' ' . sprintf(
+						/* translators: %s: renewal URL */
+						__( 'Renew here: %s', $text_domain ),
+						$renewal
+					);
+				}
+				return $msg;
 			}
 		}
 

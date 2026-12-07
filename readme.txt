@@ -4,7 +4,7 @@ Tags: pets, kennel, boarding, hub
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.31
+Stable tag: 0.3.32
 Text Domain: kennelflow-core
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -113,6 +113,9 @@ Source files are available in the plugin's `src/` directory and on the public re
 Unminified JavaScript and CSS sources: https://github.com/brelandr/kennelflow-core — build with `npm install` and `npm run build`.
 
 == Changelog ==
+
+= 0.3.32 =
+* Licensing: G2 site tokens (`ensure_site_activation`) and LandTech `/check-update` package resolution; legacy LMFWC unchanged.
 
 = 0.3.31 =
 * Security: require edit_posts (staff) for /wp/v2/kf-pets and /wp/v2/kf-locations; stop anonymous listing of pets, locations, editor content, and owner_name. Owner portal /kennelflow/v1/me/pets is unchanged. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.

@@ -133,6 +133,24 @@ if ( ! class_exists( 'KennelFlow_Suite_License', false ) ) {
 			update_option( self::OPT_LICENSE_KEY, $license_key, false );
 			update_option( self::OPT_LICENSE_STATUS, 'valid', false );
 
+			if ( class_exists( 'KennelFlow_Landtech_License_Client_SDK', false ) ) {
+				$store_url  = ltkf_get_suite_license_store_url();
+				$product_id = ltkf_get_suite_license_product_id();
+				$secret     = ltkf_get_suite_license_shared_secret();
+				if ( '' !== $store_url && '' !== $product_id ) {
+					$lt_client = new KennelFlow_Landtech_License_Client_SDK(
+						$store_url,
+						$product_id,
+						$secret,
+						'kennelflow-core',
+						'kennelflow_landtech_site_token'
+					);
+					if ( method_exists( $lt_client, 'ensure_site_activation' ) ) {
+						$lt_client->ensure_site_activation( $license_key );
+					}
+				}
+			}
+
 			return array(
 				'success' => true,
 				'message' => __( 'KennelFlow Business Suite license activated.', 'kennelflow-core' ),
