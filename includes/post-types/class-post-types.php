@@ -84,7 +84,8 @@ class PostTypes {
 		}
 
 		$route = (string) $request->get_route();
-		if ( ! preg_match( '#^/wp/v2/kf-(pets|locations)(/|$)#', $route ) ) {
+		// WordPress matches REST routes case-insensitively, so this pattern must too.
+		if ( ! preg_match( '#^/wp/v2/kf-(pets|locations)(/|$)#i', $route ) ) {
 			return $result;
 		}
 

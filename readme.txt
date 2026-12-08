@@ -4,7 +4,7 @@ Tags: pets, kennel, boarding, hub
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.32
+Stable tag: 0.3.33
 Text Domain: kennelflow-core
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -114,6 +114,9 @@ Unminified JavaScript and CSS sources: https://github.com/brelandr/kennelflow-co
 
 == Changelog ==
 
+= 0.3.33 =
+* Security: The pets and locations REST check now ignores letter case, so a capitalized route can no longer list published pets, locations, or editor notes. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
+
 = 0.3.32 =
 * Licensing: G2 site tokens (`ensure_site_activation`) and LandTech `/check-update` package resolution; legacy LMFWC unchanged.
 
@@ -141,6 +144,9 @@ Unminified JavaScript and CSS sources: https://github.com/brelandr/kennelflow-co
 Older entries: see `changelog.txt` in the plugin package.
 
 == Upgrade Notice ==
+
+= 0.3.33 =
+Security update: a capitalized REST route can no longer be used to read pets or locations. Thanks to kta1kri for the responsible disclosure.
 
 = 0.3.31 =
 Security: Hub pets/locations REST no longer public. Thanks to kta1kri for the responsible disclosure.
