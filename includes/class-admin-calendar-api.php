@@ -81,7 +81,9 @@ class AdminCalendarApi {
 			array(
 				'methods'             => \WP_REST_Server::EDITABLE,
 				'callback'            => array( __CLASS__, 'patch_booking' ),
-				'permission_callback' => array( __CLASS__, 'permissions' ),
+				// Same gate as check-in: view calendar + edit_post on the linked booking post.
+				// View-only roles (e.g. kfvet_booking_viewer) must not move kennels/times.
+				'permission_callback' => array( __CLASS__, 'permissions_check_in_booking' ),
 				'args'                => array(
 					'id' => array(
 						'description' => __( 'kf_bookings row id.', 'kennelflow-core' ),

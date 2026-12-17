@@ -4,7 +4,7 @@ Tags: pets, kennel, boarding, hub
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.33
+Stable tag: 0.3.34
 Text Domain: kennelflow-core
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -114,48 +114,18 @@ Unminified JavaScript and CSS sources: https://github.com/brelandr/kennelflow-co
 
 == Changelog ==
 
+= 0.3.34 =
+* Security: PATCH /kennelflow/v1/calendar/booking/{id} now requires edit capability on the linked booking post (same gate as check-in), so read-only calendar viewers can no longer move stays to another kennel or time. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
+
 = 0.3.33 =
 * Security: The pets and locations REST check now ignores letter case, so a capitalized route can no longer list published pets, locations, or editor notes. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
-
-= 0.3.32 =
-* Licensing: G2 site tokens (`ensure_site_activation`) and LandTech `/check-update` package resolution; legacy LMFWC unchanged.
-
-= 0.3.31 =
-* Security: require edit_posts (staff) for /wp/v2/kf-pets and /wp/v2/kf-locations; stop anonymous listing of pets, locations, editor content, and owner_name. Owner portal /kennelflow/v1/me/pets is unchanged. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
-* Compliance: exclude Pro updater from the WordPress.org zip; externalize React/jsx-runtime in Hub calendar, checkout blocks, report card, permissions matrix, and booking wizard; prefix uninstall table loop variables; Requires at least 6.6 (react-jsx-runtime).
-
-= 0.3.30 =
-* Compatibility: WordPress 7.2; Plugin Check — remove Tested up to from plugin header; literal text domains in suite licensing helpers; escape hub calendar shell markup output.
-
-= 0.3.29 =
-* Hub calendar: fix missing Hide calendar debug after opting in.
-
-= 0.3.28 =
-* Hub calendar: debug panel off by default for admins; Show calendar debug button to opt in (preference stored in the browser).
-
-= 0.3.27 =
-* Hub Add booking: rename boarding resource field label from Kennel to Kennel / Room.
-
-= 0.3.26 =
-* Booking times: display and edit in the WordPress site timezone (Settings → General); storage remains UTC.
-* Owner portal booking table: local Start/End labels and formatted times.
-* Hub calendar: week day columns and REST date range use site-local midnights so evening bookings land on the correct local day.
 
 Older entries: see `changelog.txt` in the plugin package.
 
 == Upgrade Notice ==
 
+= 0.3.34 =
+Security: calendar drag/reschedule REST requires booking edit capability. Thanks to kta1kri for the responsible disclosure.
+
 = 0.3.33 =
 Security update: a capitalized REST route can no longer be used to read pets or locations. Thanks to kta1kri for the responsible disclosure.
-
-= 0.3.31 =
-Security: Hub pets/locations REST no longer public. Thanks to kta1kri for the responsible disclosure.
-
-= 0.3.29 =
-Fix Hide calendar debug after showing the panel.
-
-= 0.3.28 =
-Calendar debug panel is opt-in for admins via Show calendar debug.
-
-= 0.3.27 =
-Add booking field label is now Kennel / Room.
