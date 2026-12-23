@@ -1382,16 +1382,17 @@ Add these items to every `@PreSubmit` run:
     wrapping around the plugin's OWN declarations — reserved for genuine third-party dependency checks and
     shared libraries only.
 
-<!-- LTWD-SECURITY-RULES v1 -->
+<!-- LTWD-SECURITY-RULES v5 -->
 ## Security rules (outside auditor findings — ship blockers)
 Full text: `.cursor/rules/security-auditor-lessons.mdc` (always applies). Summary:
-- `'public' => false` does NOT hide a post type or taxonomy from REST. Anything with `show_in_rest => true` is readable by logged-out visitors. Private data: `show_in_rest => false`, or keep it true AND add a `rest_pre_dispatch` guard (refuse `/wp/v2/{rest_base}` unless `current_user_can( 'edit_posts' )`). Never register private meta with `show_in_rest`.
-- Before release, check logged out: `/?rest_route=/wp/v2/types`, then each non-core type's collection. Anything returning 200 must be intentionally public.
-- No `permission_callback => '__return_true'` on private reads/writes. Public only for deliberate public reads and signed webhooks (comment why).
-- Money/donations: never trust a client-posted amount, de-duplicate on the provider payment ID, never attach a record to an account from a posted email, verify payment with the provider.
-- Webhooks: verify provider signature or `hash_equals()` secret, idempotent, no payload/PII logging.
-- Every action: nonce AND `current_user_can`; sanitize input, escape output, `$wpdb->prepare()`; no secrets in git; no debug endpoints in production.
-- When fixing one plugin, grep every sibling (free, Premium, SVN trunk, demo copies) for the same pattern and fix them in the same task.
+- **Pre-release:** `~/wordpress-plugins/_shared/audit-plugin-security.sh <plugin-dir>` — fix ERR, review WARN; then logged-out REST + **uppercase** routes (§1).
+- `'public' => false` does NOT hide REST. Private data: `show_in_rest => false`, or `rest_pre_dispatch` guard with **`#i`** on `/wp/v2/{rest_base}` unless `edit_posts`. Never private meta with `show_in_rest`.
+- No `__return_true` on private reads/writes (comment when public-by-design). **Nopriv nonce ≠ authorization** (§12): no bulk PII, no weak factors (last-4, guessable party_id) without signed links + rate limits on **page and API**.
+- **Guests/minors (§13):** no public+REST+archive `kc_guest`-style defaults; no phones in titles. **Roster (§14):** not `read` — use plugin cap + class leader check.
+- **Email lookup (§5):** nopriv forms must not `save()` over existing customer/guest by email (Trade Dispatch, connect-card). **PlanIt cancel (§15):** per-RSVP token, not email + `wp_rest`.
+- **Feed collisions (§9):** no `add_feed( 'events' )` with `/events/` archive/page — use prefixed slug. **REST fields (§16):** `register_rest_field` get_callback needs capability.
+- Money/webhooks/auth (§3–4, §8): no client amounts; verify webhooks; `email_verified` + link by provider `sub` only.
+- Fix one plugin → grep fleet (free, Premium, SVN trunk, demo copies).
 <!-- /LTWD-SECURITY-RULES -->
 
 <!-- LTWD-ZIP-RULES v1 -->
