@@ -4,7 +4,7 @@ Tags: pets, kennel, boarding, hub
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.34
+Stable tag: 0.3.35
 Text Domain: kennelflow-core
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -112,20 +112,18 @@ Source files are available in the plugin's `src/` directory and on the public re
 
 Unminified JavaScript and CSS sources: https://github.com/brelandr/kennelflow-core — build with `npm install` and `npm run build`.
 
+== Credits ==
+
+**Security research:** Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible reports that informed the REST and calendar access hardening.
+
 == Changelog ==
 
-= 0.3.34 =
-* Security: PATCH /kennelflow/v1/calendar/booking/{id} now requires edit capability on the linked booking post (same gate as check-in), so read-only calendar viewers can no longer move stays to another kennel or time. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
-
-= 0.3.33 =
-* Security: The pets and locations REST check now ignores letter case, so a capitalized route can no longer list published pets, locations, or editor notes. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
+= 0.3.35 =
+* Credits: one security-research thank-you for the responsible reports. The 0.3.33 uppercase REST gate and 0.3.34 calendar PATCH authorization are unchanged.
 
 Older entries: see `changelog.txt` in the plugin package.
 
 == Upgrade Notice ==
 
-= 0.3.34 =
-Security: calendar drag/reschedule REST requires booking edit capability. Thanks to kta1kri for the responsible disclosure.
-
-= 0.3.33 =
-Security update: a capitalized REST route can no longer be used to read pets or locations. Thanks to kta1kri for the responsible disclosure.
+= 0.3.35 =
+Documentation update: consolidated security-research credit. No functional change from 0.3.34.

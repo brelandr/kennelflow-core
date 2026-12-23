@@ -2,11 +2,20 @@
 
 Full history for versions before the current Stable tag. The plugin readme.txt keeps only the latest release notes.
 
+= 0.3.35 =
+* Credits: one security-research thank-you for the responsible reports. The 0.3.33 uppercase REST gate and 0.3.34 calendar PATCH authorization are unchanged. Thanks to kta1kri for the responsible reports.
+
+= 0.3.34 =
+* Security: PATCH /kennelflow/v1/calendar/booking/{id} now requires edit capability on the linked booking post (same gate as check-in), so read-only calendar viewers can no longer move stays to another kennel or time.
+
+= 0.3.33 =
+* Security: The pets and locations REST check now ignores letter case, so a capitalized route can no longer list published pets, locations, or editor notes.
+
 = 0.3.32 =
 * Licensing: G2 site tokens (`ensure_site_activation`) and LandTech `/check-update` package resolution; legacy LMFWC unchanged.
 
 = 0.3.31 =
-* Security: require edit_posts (staff) for /wp/v2/kf-pets and /wp/v2/kf-locations; stop anonymous listing of pets, locations, editor content, and owner_name. Owner portal /kennelflow/v1/me/pets is unchanged. Thanks to kta1kri, an independent security researcher focused on coordinated vulnerability disclosure and security audits, for the responsible report.
+* Security: require edit_posts (staff) for /wp/v2/kf-pets and /wp/v2/kf-locations; stop anonymous listing of pets, locations, editor content, and owner_name. Owner portal /kennelflow/v1/me/pets is unchanged.
 * Compliance: exclude Pro updater from the WordPress.org zip; externalize React/jsx-runtime in Hub calendar, checkout blocks, report card, permissions matrix, and booking wizard; prefix uninstall table loop variables; Requires at least 6.6 (react-jsx-runtime).
 
 = 0.3.30 =
